@@ -453,7 +453,7 @@ function ScenePickerOverlay({
             </span>
           </button>
         ))}
-        {entries.length === 0 && <p className="entry-notice">No scenes found.</p>}
+        {entries.length === 0 && <p className="entry-notice entry-notice-neutral">No scenes found.</p>}
       </div>
 
       {error && (

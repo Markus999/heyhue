@@ -256,14 +256,14 @@ export function ScenesView({ source, onRequestApiSandbox }: ScenesViewProps) {
                   onRequestApiSandbox={onRequestApiSandbox}
                 />
               ))}
-              {!heyHueScenesLoading && heyHueScenes.length === 0 && <p className="entry-notice">No HeyHue scenes yet.</p>}
+              {!heyHueScenesLoading && heyHueScenes.length === 0 && <p className="entry-notice entry-notice-neutral">No HeyHue scenes yet.</p>}
             </div>
           )}
 
           {activeTab === 'hue' &&
             (sortedScenes.length === 0 ? (
               <div className="content-box">
-                <p className="entry-notice">No scenes found on this bridge.</p>
+                <p className="entry-notice entry-notice-neutral">No scenes found on this bridge.</p>
               </div>
             ) : (
               <div className="device-categories">

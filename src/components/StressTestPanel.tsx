@@ -164,7 +164,7 @@ export function StressTestPanel() {
               ))}
               {endpoints.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="entry-notice">
+                  <td colSpan={4} className="entry-notice entry-notice-neutral">
                     No endpoints found -- pair to a local bridge first.
                   </td>
                 </tr>

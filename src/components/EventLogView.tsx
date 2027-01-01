@@ -152,9 +152,9 @@ export function EventLogView() {
       </div>
 
       {error && <p role="alert">{error}</p>}
-      {!loading && total === 0 && <p className="entry-notice">No events logged yet.</p>}
+      {!loading && total === 0 && <p className="entry-notice entry-notice-neutral">No events logged yet.</p>}
       {!loading && total > 0 && filteredTotal === 0 && (
-        <p className="entry-notice">
+        <p className="entry-notice entry-notice-neutral">
           No events match{typeFilter ? ` type "${typeFilter}"` : ''}
           {typeFilter && debouncedSearch ? ' and' : ''}
           {debouncedSearch ? ` "${debouncedSearch}"` : ''}.

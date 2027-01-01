@@ -78,7 +78,7 @@ export function PowerConsumptionBox({ lights, bridgeModelId }: PowerConsumptionB
             </span>
           </div>
         ))}
-        {entries.length === 0 && manualEntries.length === 0 && <p className="entry-notice">Nothing switched on.</p>}
+        {entries.length === 0 && manualEntries.length === 0 && <p className="entry-notice entry-notice-neutral">Nothing switched on.</p>}
       </div>
 
       {addOpen ? (

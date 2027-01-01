@@ -111,7 +111,7 @@ export function ResetDeviceDialog({ open, deviceName, modelId, onCancel, onConfi
             </>
           ) : (
             <>
-              <p className="entry-notice">
+              <p className="entry-notice entry-notice-neutral">
                 Unrecognized or unknown model -- here's every known procedure, try whichever matches
                 this device's hardware:
               </p>

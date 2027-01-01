@@ -76,7 +76,7 @@ export function EventStreamView({ entries, connected, unsupported, onNavigateToA
         {showLog ? (
           <EventLogView />
         ) : unsupported ? (
-          <p className="entry-notice">
+          <p className="entry-notice entry-notice-neutral">
             Remote mode can't show a live event stream -- Philips' cloud API doesn't proxy the CLIP v2
             eventstream endpoint at all, confirmed by a 404 from every request. Switch to Local mode to
             watch events live -- the logged-events table above works regardless, since it's backed by the

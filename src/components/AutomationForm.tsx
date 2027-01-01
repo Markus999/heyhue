@@ -1374,7 +1374,7 @@ export function AutomationForm({
 
           {triggerType === 'automation-gate' && (
             <>
-              {gateLoading && <p className="entry-notice">Loading bridge automations…</p>}
+              {gateLoading && <p className="entry-notice entry-notice-neutral">Loading bridge automations…</p>}
               {gateLoadError && <p role="alert">{gateLoadError}</p>}
               {!gateLoading && !gateLoadError && (
                 <label className="field">
@@ -1451,7 +1451,7 @@ export function AutomationForm({
                 </select>
               </label>
 
-              {setStateDataLoading && <p className="entry-notice">Loading rooms, zones, and lights…</p>}
+              {setStateDataLoading && <p className="entry-notice entry-notice-neutral">Loading rooms, zones, and lights…</p>}
               {setStateDataError && <p role="alert">{setStateDataError}</p>}
 
               {!setStateDataLoading && !setStateDataError && setStateTargetMode === 'lights' && (
@@ -1565,7 +1565,7 @@ export function AutomationForm({
 
           {selectedActionModule && (
             <>
-              {actionModulesLoading && <p className="entry-notice">Loading action modules…</p>}
+              {actionModulesLoading && <p className="entry-notice entry-notice-neutral">Loading action modules…</p>}
               {actionModulesError && <p role="alert">{actionModulesError}</p>}
               {!actionModulesLoading && !actionModulesError && (
                 <ActionModuleFields

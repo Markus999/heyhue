@@ -719,7 +719,7 @@ export function HuephoriaView({
             </p>
           )}
           {targetingOther ? (
-            <p className="entry-notice">
+            <p className="entry-notice entry-notice-neutral">
               A different entertainment area is running. Stop it on{' '}
               <button type="button" className="link-button" onClick={onRequestEntertainment}>
                 Entertainment
@@ -904,7 +904,7 @@ export function HuephoriaView({
             </div>
           ))}
           {!designsLoaded && <p className="field-hint">Loading designs…</p>}
-          {designsLoaded && designs.length === 0 && <p className="entry-notice">No designs yet -- add one to get started.</p>}
+          {designsLoaded && designs.length === 0 && <p className="entry-notice entry-notice-neutral">No racks yet. Add one to get started.</p>}
           </div>
         </fieldset>
         </div>
@@ -1347,7 +1347,7 @@ function DesignEditor({
                   </div>
                 )
               })}
-              {allChannelTargets.length === 0 && <p className="entry-notice">No channels in this area.</p>}
+              {allChannelTargets.length === 0 && <p className="entry-notice entry-notice-neutral">No channels in this area.</p>}
               </div>
             </fieldset>
         </div>
@@ -1860,7 +1860,7 @@ function DesignEditor({
             }
           />
         ))}
-        {design.bands.length === 0 && <p className="entry-notice">No bands -- add one to drive anything.</p>}
+        {design.bands.length === 0 && <p className="entry-notice entry-notice-neutral">No bands -- add one to drive anything.</p>}
         <button type="button" onClick={addBand}>
           + Add band
         </button>
