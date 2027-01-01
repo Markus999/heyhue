@@ -647,13 +647,16 @@ function EntertainmentEditForm({
   }, [placementData, config, initialName])
 
   const autosaveChainRef = useRef(Promise.resolve())
+  const pendingSaveRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => pendingSaveRef.current?.(), [])
 
   useEffect(() => {
+    pendingSaveRef.current = null
     if (!placementData) return
     const saved = savedSnapshotRef.current
     if (!saved) return
     const trimmed = name.trim()
-    if (!trimmed || selectedLightIds.length === 0 || selectedLightIds.length > MAX_ENTERTAINMENT_LIGHTS) return
+    if (!trimmed || selectedLightIds.length > MAX_ENTERTAINMENT_LIGHTS) return
     const membershipChanged = !membershipUnchanged(
       selectedLightIds,
       positions,
@@ -664,7 +667,8 @@ function EntertainmentEditForm({
     )
     if (trimmed === saved.name && configurationType === saved.configurationType && !membershipChanged) return
 
-    const handle = setTimeout(() => {
+    const save = () => {
+      pendingSaveRef.current = null
       autosaveChainRef.current = autosaveChainRef.current.then(async () => {
         setAutosaving(true)
         setError(null)
@@ -700,7 +704,9 @@ function EntertainmentEditForm({
           if (liveStreaming && !membershipChanged) await resumeEntertainmentStream(config.id)
         }
       })
-    }, 700)
+    }
+    pendingSaveRef.current = save
+    const handle = setTimeout(save, 700)
     return () => clearTimeout(handle)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onChanged (the parent's refetch) is only called inside the debounced callback, not used to decide whether to (re)schedule it; including it would reset the debounce timer on every unrelated parent render
   }, [name, configurationType, selectedLightIds, positions, splitLightIds, placementData, liveStreaming, source, config.id])
@@ -1162,6 +1168,7 @@ function LightPositionPicker({
       <p className={selectedLightIds.length > MAX_ENTERTAINMENT_LIGHTS ? 'entry-notice' : 'field-hint'}>
         {selectedLightIds.length} / {MAX_ENTERTAINMENT_LIGHTS} lights -- that's the bridge's own hard cap per entertainment area,
         not a HeyHue limit.
+        {selectedLightIds.length > MAX_ENTERTAINMENT_LIGHTS && ' Unselect some lights, otherwise this selection is not saved.'}
       </p>
       {placementData.rooms.map((room) => {
         const roomLights = lightsByRoomId.get(room.id)
