@@ -370,7 +370,7 @@ export function LightEditDialog({
   const toggleOrientation = () => {
     const next = !reversed
     setReversed(next)
-    const ordered = next ? [...gradientPoints].reverse() : gradientPoints
+    const ordered = compensateRandomPixelatedOrder(next ? [...gradientPoints].reverse() : gradientPoints, gradientStyle)
     void runSave(() => {
       const apiPoints: GradientPoint[] = ordered.map((p) => {
         const [r, g, b] = hueSatToRgb(p.hue, p.sat)
