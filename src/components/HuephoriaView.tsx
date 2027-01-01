@@ -427,7 +427,9 @@ export function HuephoriaView({
   const hasActiveDesign = activeDesignIdSet.size > 0
 
   const hasActiveAudioRack = designs.some(
-    (d) => activeDesignIdSet.has(d.id) && (d.kind === 'audio' || (d.kind === 'wave' && waveUsesBand(d))),
+    (d) =>
+      activeDesignIdSet.has(d.id) &&
+      (d.kind === 'audio' || (d.kind === 'wave' && waveUsesBand(d)) || (d.kind === 'gradient' && d.bandReactive)),
   )
   const handleToggleCapture = () => {
     if (engineState.capturing) musicSyncEngine.stop()
