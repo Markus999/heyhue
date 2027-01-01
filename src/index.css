@@ -858,6 +858,10 @@ li:last-child {
   font-size: 1.25rem;
 }
 
+.startup-message.view-error {
+  min-height: 50vh;
+}
+
 .startup-message-detail {
   max-width: 60rem;
   font-family: monospace;

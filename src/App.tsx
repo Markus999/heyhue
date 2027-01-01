@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AutomationsPanel } from './components/AutomationsPanel'
 import { BridgeOverlay } from './components/BridgeOverlay'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { EntertainmentView } from './components/EntertainmentView'
 import { EventStreamView } from './components/EventStreamView'
 import { FpsCounter } from './components/FpsCounter'
@@ -294,88 +295,90 @@ function App() {
       </nav>
 
       <section className="content">
-        {section === 'help' ? (
-          <HelpView />
-        ) : section === 'settings' ? (
-          <SettingsView
-            showFpsCounter={showFpsCounter}
-            onShowFpsCounterChange={selectShowFpsCounter}
-            showQueueCounter={showQueueCounter}
-            onShowQueueCounterChange={selectShowQueueCounter}
-            initialTab={settingsInitialTab}
-            onInitialTabHandled={() => setSettingsInitialTab(undefined)}
-          />
-        ) : source ? (
-          section === 'overview' ? (
-            <OverviewView
-              key={sourceKey}
-              source={source}
-              streamEntries={eventStream.entries}
-              focusRequest={overviewFocusRequest}
-              onFocusHandled={() => setOverviewFocusRequest(null)}
+        <ErrorBoundary key={section} viewOnly>
+          {section === 'help' ? (
+            <HelpView />
+          ) : section === 'settings' ? (
+            <SettingsView
+              showFpsCounter={showFpsCounter}
+              onShowFpsCounterChange={selectShowFpsCounter}
+              showQueueCounter={showQueueCounter}
+              onShowQueueCounterChange={selectShowQueueCounter}
+              initialTab={settingsInitialTab}
+              onInitialTabHandled={() => setSettingsInitialTab(undefined)}
             />
-          ) : section === 'updates' ? (
-            <UpdatesView
-              key={sourceKey}
-              source={source}
-              bridgeData={data}
-              onBridgeDataChanged={refetch}
-              onRequestApiSandbox={requestApiSandbox}
-            />
-          ) : section === 'groups' ? (
-            <GroupsView key={sourceKey} source={source} onRequestApiSandbox={requestApiSandbox} />
-          ) : section === 'scenes' ? (
-            <ScenesView key={sourceKey} source={source} onRequestApiSandbox={requestApiSandbox} />
-          ) : section === 'automations' ? (
-            <AutomationsPanel
-              source={source}
-              onRequestApiSandbox={requestApiSandbox}
-              onRequestServiceSettings={requestServiceSettings}
-            />
-          ) : section === 'entertainment' ? (
-            <EntertainmentView
-              key={sourceKey}
-              source={source}
-              onRequestOverviewPositioning={requestOverviewPositioning}
-              onRequestApiSandbox={requestApiSandbox}
-              onRequestHuephoria={requestHuephoria}
-            />
-          ) : section === 'huephoria' ? (
-            <HuephoriaView
-              key={sourceKey}
-              source={source}
-              focusRequest={huephoriaFocusRequest}
-              onFocusHandled={() => setHuephoriaFocusRequest(null)}
-              onRequestEntertainment={requestEntertainment}
-              streamEntries={eventStream.entries}
-            />
-          ) : section === 'eventStream' ? (
-            <EventStreamView
-              key={sourceKey}
-              entries={eventStream.entries}
-              connected={eventStream.connected}
-              unsupported={eventStream.unsupported}
-              onNavigateToAutomations={() => setSection('automations')}
-            />
-          ) : section === 'apiSandbox' ? (
-            <ApiSandboxView
-              key={sourceKey}
-              source={source}
-              prefillRequest={apiSandboxRequest}
-              onPrefillHandled={() => setApiSandboxRequest(null)}
-            />
+          ) : source ? (
+            section === 'overview' ? (
+              <OverviewView
+                key={sourceKey}
+                source={source}
+                streamEntries={eventStream.entries}
+                focusRequest={overviewFocusRequest}
+                onFocusHandled={() => setOverviewFocusRequest(null)}
+              />
+            ) : section === 'updates' ? (
+              <UpdatesView
+                key={sourceKey}
+                source={source}
+                bridgeData={data}
+                onBridgeDataChanged={refetch}
+                onRequestApiSandbox={requestApiSandbox}
+              />
+            ) : section === 'groups' ? (
+              <GroupsView key={sourceKey} source={source} onRequestApiSandbox={requestApiSandbox} />
+            ) : section === 'scenes' ? (
+              <ScenesView key={sourceKey} source={source} onRequestApiSandbox={requestApiSandbox} />
+            ) : section === 'automations' ? (
+              <AutomationsPanel
+                source={source}
+                onRequestApiSandbox={requestApiSandbox}
+                onRequestServiceSettings={requestServiceSettings}
+              />
+            ) : section === 'entertainment' ? (
+              <EntertainmentView
+                key={sourceKey}
+                source={source}
+                onRequestOverviewPositioning={requestOverviewPositioning}
+                onRequestApiSandbox={requestApiSandbox}
+                onRequestHuephoria={requestHuephoria}
+              />
+            ) : section === 'huephoria' ? (
+              <HuephoriaView
+                key={sourceKey}
+                source={source}
+                focusRequest={huephoriaFocusRequest}
+                onFocusHandled={() => setHuephoriaFocusRequest(null)}
+                onRequestEntertainment={requestEntertainment}
+                streamEntries={eventStream.entries}
+              />
+            ) : section === 'eventStream' ? (
+              <EventStreamView
+                key={sourceKey}
+                entries={eventStream.entries}
+                connected={eventStream.connected}
+                unsupported={eventStream.unsupported}
+                onNavigateToAutomations={() => setSection('automations')}
+              />
+            ) : section === 'apiSandbox' ? (
+              <ApiSandboxView
+                key={sourceKey}
+                source={source}
+                prefillRequest={apiSandboxRequest}
+                onPrefillHandled={() => setApiSandboxRequest(null)}
+              />
+            ) : (
+              <p className="content-placeholder">
+                {CONTENT_SECTIONS.find((s) => s.id === section)?.label} -- coming soon.
+              </p>
+            )
           ) : (
-            <p className="content-placeholder">
-              {CONTENT_SECTIONS.find((s) => s.id === section)?.label} -- coming soon.
+            <p>
+              {mode === 'local'
+                ? 'Pair with a bridge to see what it knows.'
+                : 'Connect via Hue Cloud to see what it knows.'}
             </p>
-          )
-        ) : (
-          <p>
-            {mode === 'local'
-              ? 'Pair with a bridge to see what it knows.'
-              : 'Connect via Hue Cloud to see what it knows.'}
-          </p>
-        )}
+          )}
+        </ErrorBoundary>
       </section>
 
       <BridgeOverlay

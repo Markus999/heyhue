@@ -13,7 +13,7 @@ function reloadPastCache() {
     .finally(() => window.location.reload())
 }
 
-export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
+export class ErrorBoundary extends Component<{ children: ReactNode; viewOnly?: boolean }, ErrorBoundaryState> {
   state: ErrorBoundaryState = { error: null, failed: false }
 
   static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
@@ -28,17 +28,27 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
     if (!this.state.failed) return this.props.children
     const { error } = this.state
     const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+    const { viewOnly } = this.props
     return (
-      <div className="startup-message">
-        <h1>HeyHue ran into a problem</h1>
+      <div className={viewOnly ? 'startup-message view-error' : 'startup-message'} role="alert">
+        {viewOnly ? <h2>This view ran into a problem</h2> : <h1>HeyHue ran into a problem</h1>}
         <p>
           <em>To err is hueman.</em>
         </p>
         <p className="startup-message-detail">{message}</p>
         <p className="startup-message-detail">{navigator.userAgent}</p>
-        <button type="button" onClick={reloadPastCache}>
-          Force reload
-        </button>
+        {viewOnly ? (
+          <>
+            <p>The other tabs still work.</p>
+            <button type="button" onClick={() => this.setState({ error: null, failed: false })}>
+              Try again
+            </button>
+          </>
+        ) : (
+          <button type="button" onClick={reloadPastCache}>
+            Force reload
+          </button>
+        )}
         <p>
           Still broken?{' '}
           <a href={buildIssueUrl(message)} target="_blank" rel="noreferrer">
