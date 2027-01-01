@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HeyHue</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        try {
+          var theme = localStorage.getItem('hue.theme')
+          if (theme === 'light' || theme === 'dark' || theme === 'blade-runner' || theme === 'synth' || theme === 'filament') {
+            document.documentElement.setAttribute('data-theme', theme)
+          }
+        } catch (e) {}
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root">
+      <div id="boot-status" style="padding: 20vh 2rem; text-align: center; font: 1.25rem sans-serif">Loading HeyHue…</div>
+    </div>
+    <script>
+      (function () {
+        function report(reason) {
+          var status = document.getElementById('boot-status')
+          if (!status || status.getAttribute('data-failed')) return
+          status.setAttribute('data-failed', 'true')
+          var lines = ["HeyHue couldn't start", 'To err is hueman.', reason, 'Browser: ' + navigator.userAgent]
+          status.textContent = ''
+          for (var i = 0; i < lines.length; i++) {
+            var line = document.createElement('p')
+            line.textContent = lines[i]
+            status.appendChild(line)
+          }
+          var reload = document.createElement('button')
+          reload.textContent = 'Force reload'
+          reload.style.font = 'inherit'
+          reload.onclick = function () {
+            function again() {
+              location.reload()
+            }
+            if (window.fetch) fetch(location.href, { cache: 'reload' }).then(again, again)
+            else again()
+          }
+          status.appendChild(reload)
+          var help = document.createElement('p')
+          var link = document.createElement('a')
+          link.href =
+            'https://github.com/Markus999/heyhue/issues/new?template=bug_report.yml&title=' +
+            encodeURIComponent('Error page: ' + reason.slice(0, 80)) +
+            '&error=' +
+            encodeURIComponent(reason.slice(0, 500)) +
+            '&browser=' +
+            encodeURIComponent(navigator.userAgent)
+          link.target = '_blank'
+          link.rel = 'noreferrer'
+          link.textContent = 'Still broken? Report it on GitHub'
+          help.appendChild(link)
+          status.appendChild(help)
+          if (!window.fetch) return
+          var server = '%DEV%' === 'true' ? 'https://' + location.hostname + ':8787' : location.origin
+          fetch(server + '/client-errors', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: reason }),
+          }).catch(function () {})
+        }
+        window.addEventListener(
+          'error',
+          function (event) {
+            var target = event.target
+            if (target && target.tagName === 'SCRIPT') report('Could not load ' + target.src)
+            else if (event.message) report(event.message + ' (' + event.filename + ':' + event.lineno + ')')
+          },
+          true,
+        )
+        setTimeout(function () {
+          report('Still not running after 20 seconds. The browser may be too old, or the connection too slow.')
+        }, 20000)
+      })()
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

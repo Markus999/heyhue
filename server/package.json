@@ -1,0 +1,23 @@
+{
+  "name": "heyhue-server",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "SEE LICENSE IN ../LICENSE",
+  "description": "Minimal backend for HeyHue's Hue Remote API OAuth2 flow. Holds the client_secret and access/refresh tokens server-side so the browser never sees them; also proxies remote bridge-data requests, which sidesteps any CORS restriction on api.meethue.com.",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node --import ./newrelic-bootstrap-esm-loader.mjs -r dotenv/config -r ./newrelic-bootstrap.cjs index.js",
+    "dev": "node --watch --import ./newrelic-bootstrap-esm-loader.mjs -r dotenv/config -r ./newrelic-bootstrap.cjs index.js",
+    "reset-pairing": "node reset-pairing.js"
+  },
+  "dependencies": {
+    "bottleneck": "^2.19.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "node-dtls-client": "^2.0.3",
+    "suncalc": "^2.1.1"
+  }
+}

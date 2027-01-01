@@ -1,0 +1,38 @@
+# Logs
+logs
+*.log
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Secrets and local state
+.env
+.remote-session.json
+.remote-session.json.migrated
+.heyhue.db
+.heyhue.db.backup-*
+.encryption.key
+/server/exports/
+.clip-v2-candidate-endpoints.json
+.clip-v2-probe-results.log
+/certs
+
+# Private notes
+/CLAUDE.md
+/TODO
+/fixes
+/scripts/heyhue-restart-sleep-hook.sh
+BRAND_COMPLIANCE_NOTES.md
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

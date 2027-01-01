@@ -1,0 +1,38 @@
+name: Bug report
+description: Something in HeyHue doesn't work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Please remove IP addresses, keys and names you don't want to share.
+  - type: textarea
+    id: error
+    attributes:
+      label: What went wrong?
+      description: The error message, or what you saw instead of what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do just before?
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Firefox on Android, LG TV browser, ...
+  - type: dropdown
+    id: setup
+    attributes:
+      label: How do you run HeyHue?
+      options:
+        - Docker image
+        - From source
+        - Something else
+  - type: textarea
+    id: log
+    attributes:
+      label: Backend log
+      description: The last lines of `server/data/logs/error.log`, if there are any.
+      render: text
