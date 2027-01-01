@@ -1,6 +1,7 @@
 export interface AudioCapture {
-  analyser: AnalyserNode
-  sourceLabel: string
+  analyser: Pick<AnalyserNode, 'frequencyBinCount' | 'getByteFrequencyData'> & { context: { sampleRate: number } }
+  withoutAudio: boolean
+  sourceLabel: string | null
   previewImage: string | null
   stop: () => void
 }
@@ -69,5 +70,15 @@ export async function captureTabAudio(onEnded?: () => void): Promise<AudioCaptur
     if (audioContext.state !== 'closed') void audioContext.close().catch(() => {})
   }
 
-  return { analyser, sourceLabel, previewImage, stop }
+  return { analyser, withoutAudio: false, sourceLabel, previewImage, stop }
+}
+
+export function createSilentCapture(): AudioCapture {
+  return {
+    analyser: { frequencyBinCount: 1024, context: { sampleRate: 48000 }, getByteFrequencyData: (data) => data.fill(0) },
+    withoutAudio: true,
+    sourceLabel: null,
+    previewImage: null,
+    stop: () => {},
+  }
 }

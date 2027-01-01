@@ -59,7 +59,8 @@ import { drawBandOverlay, drawFrequencyBars } from '../lib/musicVisualizerCanvas
 import { clampToGridExtent, drawLightTerrain, TERRAIN_SPREAD, type RoomAspectExtents, type TerrainPoint } from '../lib/musicTerrainCanvas'
 import { drawWaveRipple } from '../lib/musicRippleCanvas'
 import { fetchLightPlacementData, getChannelLightTargets, roomAspectExtents } from '../lib/entertainmentPlacement'
-import { ensureMusicAreaForLights, resolveMusicArea } from '../lib/ensureMusicArea'
+import { createHuephoriaArea, hasLights, isHuephoriaArea, pickHuephoriaArea, streamingConflict, type NewHuephoriaArea } from '../lib/huephoriaArea'
+import { startAreaStreaming, stopAreaStreaming } from '../lib/areaStreaming'
 import { isOutsideDialogClick } from '../lib/dialogOutsideClick'
 import { getActiveDesignIds, getLightDesigns, getPlaylist, saveLightDesigns, savePlaylist } from '../api/hueLightDesigns'
 import { loadRestGradientLightIds, loadTerrainSettings } from '../lib/storage'
@@ -67,7 +68,7 @@ import { rgbToCss, xyToRgb } from '../lib/sceneColor'
 import { BandRangeEditor } from './BandRangeEditor'
 import { WaveSignalPreview } from './WaveSignalPreview'
 import { ChoiceKnob } from './ChoiceKnob'
-import { ChooseMusicAreaDialog } from './ChooseMusicAreaDialog'
+import { HuephoriaAreaForm } from './HuephoriaAreaForm'
 import { ColorPickerDialog } from './ColorPickerDialog'
 import { MultiColorPickerDialog } from './MultiColorPickerDialog'
 import { CopyButton } from './CopyButton'
@@ -215,41 +216,41 @@ export function HuephoriaView({
     }, LIGHT_EVENT_DEBOUNCE_MS)
   }, [streamEntries])
 
-  const [resolvedConfigId, setResolvedConfigId] = useState<string | null>(null)
-  const [ambiguousCount, setAmbiguousCount] = useState<number | null>(null)
-  const [chooseAreaDialogOpen, setChooseAreaDialogOpen] = useState(false)
-  useEffect(() => {
-    let cancelled = false
-    void resolveMusicArea(source).then((result) => {
-      if (cancelled) return
-      if (result.status === 'found') {
-        setResolvedConfigId(result.config.id)
-        setAmbiguousCount(null)
-      } else {
-        setAmbiguousCount(result.count)
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [source])
-  useEffect(() => {
-    if (ambiguousCount !== null) setChooseAreaDialogOpen(true)
-  }, [ambiguousCount])
+  const areas = useMemo(() => configs.filter((c) => isHuephoriaArea(c) && hasLights(c)), [configs])
+  const [chosenConfigId, setChosenConfigId] = useState<string | null>(null)
+  const awaitedConfigIdRef = useRef<string | null>(null)
+  const chooseArea = (configId: string) => {
+    awaitedConfigIdRef.current = configId
+    setChosenConfigId(configId)
+  }
   useEffect(() => {
     if (!focusRequest) return
-    setResolvedConfigId(focusRequest.configId)
-    setAmbiguousCount(null)
+    chooseArea(focusRequest.configId)
     onFocusHandled?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-run on a genuinely new request (nonce), not every time onFocusHandled happens to change identity
   }, [focusRequest?.nonce])
-  const config = configs.find((c) => c.id === resolvedConfigId)
+  useEffect(() => {
+    if (!configsData) return
+    if (configs.some((c) => c.id === chosenConfigId)) {
+      awaitedConfigIdRef.current = null
+      return
+    }
+    if (awaitedConfigIdRef.current) return
+    const { capturing, activeConfigId } = musicSyncEngine.getState()
+    // oxlint-disable-next-line react/set-state-in-effect -- falls back to another area when none is chosen yet or the chosen one is gone
+    setChosenConfigId(pickHuephoriaArea(areas, capturing ? activeConfigId : null)?.id ?? null)
+  }, [configsData, configs, areas, chosenConfigId])
+  const config = configs.find((c) => c.id === chosenConfigId)
+  const withoutAudio = config?.configuration_type === 'other'
+  const conflict = config && streamingConflict(config, configs)
 
-  const handleCreateMusicArea = async (lightIds: string[]) => {
-    const configId = await ensureMusicAreaForLights(source, lightIds)
+  const noAreaYet = configsData !== null && areas.length === 0 && chosenConfigId === null
+  const capturePendingForRef = useRef<string | null>(null)
+  const handleCreateArea = async (area: NewHuephoriaArea) => {
+    const configId = await createHuephoriaArea(source, area)
+    if (area.type === 'music') capturePendingForRef.current = configId
+    chooseArea(configId)
     refetchConfigs()
-    setResolvedConfigId(configId)
-    setAmbiguousCount(null)
   }
 
   const { data: placementData } = useBridgeResource(source, fetchLightPlacementData)
@@ -317,6 +318,10 @@ export function HuephoriaView({
     if (!config) return
     musicSyncEngine.setSource(source)
     musicSyncEngine.setTarget(config.id, channelTargets)
+    if (capturePendingForRef.current === config.id) {
+      capturePendingForRef.current = null
+      if (navigator.userActivation?.isActive) void musicSyncEngine.start()
+    }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- intentionally keyed on config.id/targetsKey (stable primitives), not config/channelTargets themselves
   }, [source, config?.id, targetsKey])
 
@@ -334,7 +339,12 @@ export function HuephoriaView({
         const resynced =
           rawDesigns.length > 0
             ? rawDesigns.map((d) => resolveDesignForChannels(d, sortedChannelTargets.map((c) => ({ channelId: c.channelId, lightId: c.lightId }))))
-            : [PRESET_DESIGNS[0].build(sortedChannelTargets.map((c) => ({ channelId: c.channelId, lightId: c.lightId })))]
+            : [
+                withoutAudio
+                  ? withClaimedChannels(createEmptyDesign('fade', 'Color fade'), sortedChannelTargets.map((c) => c.channelId), sortedChannelTargets)
+                  : PRESET_DESIGNS[0].build(sortedChannelTargets.map((c) => ({ channelId: c.channelId, lightId: c.lightId }))),
+              ]
+        if (rawDesigns.length === 0 && withoutAudio) void saveLightDesigns(configId, resynced)
         setDesignsState(resynced)
         musicSyncEngine.setDesigns(configId, resynced)
         const restoredActive = rawActive.filter((id) => resynced.some((d) => d.id === id))
@@ -384,6 +394,25 @@ export function HuephoriaView({
   const [engineState, setEngineState] = useState<MusicSyncEngineState>(() => musicSyncEngine.getState())
   useEffect(() => musicSyncEngine.subscribe(setEngineState), [])
 
+  const previewsByItself = withoutAudio && source.kind === 'local'
+  useEffect(() => {
+    if (!previewsByItself || !designsLoaded || engineState.capturing || engineState.activeConfigId !== config?.id) return
+    musicSyncEngine.startWithoutAudio()
+  }, [previewsByItself, designsLoaded, engineState.capturing, engineState.activeConfigId, config?.id])
+  useEffect(
+    () => () => {
+      if (musicSyncEngine.isIdlePreview()) musicSyncEngine.stop()
+    },
+    [],
+  )
+
+  const handleToggleStreaming = async (nextOn: boolean) => {
+    if (!config) return
+    if (nextOn) await startAreaStreaming(source, config, channelTargets)
+    else await stopAreaStreaming(source, config)
+    refetchConfigs()
+  }
+
   const [playlistProgress, setPlaylistProgress] = useState(0)
   useEffect(() => musicSyncEngine.onPlaylistProgress((progress) => setPlaylistProgress(progress)), [])
   useEffect(() => {
@@ -392,6 +421,15 @@ export function HuephoriaView({
   const targetingOther = engineState.capturing && engineState.activeConfigId !== null && engineState.activeConfigId !== config?.id
   const activeDesignIdSet = useMemo(() => new Set(engineState.activeDesignIds), [engineState.activeDesignIds])
   const hasActiveDesign = activeDesignIdSet.size > 0
+
+  const hasActiveAudioRack = designs.some(
+    (d) => activeDesignIdSet.has(d.id) && (d.kind === 'audio' || (d.kind === 'wave' && waveUsesBand(d))),
+  )
+  const handleToggleCapture = () => {
+    if (engineState.capturing) musicSyncEngine.stop()
+    else if (withoutAudio) musicSyncEngine.startWithoutAudio()
+    else void musicSyncEngine.start()
+  }
 
   const toggleActive = (designId: string, nextOn: boolean) => {
     if (!config) return
@@ -532,28 +570,18 @@ export function HuephoriaView({
     musicSyncEngine.setGradientTargets(config.id, areaGradientLights)
   }, [config, areaGradientLights])
 
-  if (ambiguousCount !== null) {
+  if (noAreaYet) {
     return (
-      <>
-        <p className="entry-notice">
-          {ambiguousCount === 0
-            ? 'No "Music" entertainment area exists yet.'
-            : `${ambiguousCount} "Music" entertainment areas already exist -- not clear which one this is.`}{' '}
-          Choose which lights, or create one of type "Music" yourself on the Entertainment tab.
-        </p>
-        <button type="button" onClick={() => setChooseAreaDialogOpen(true)}>
-          Choose lights
-        </button>
-        <ChooseMusicAreaDialog
-          open={chooseAreaDialogOpen}
-          rooms={placementData?.rooms ?? []}
-          devices={placementData?.devices ?? []}
-          lights={placementData?.lights ?? []}
-          onCreate={handleCreateMusicArea}
-          onGoToEntertainment={onRequestEntertainment}
-          onClose={() => setChooseAreaDialogOpen(false)}
-        />
-      </>
+      <div>
+        <div className="box-tabs">
+          <button type="button" className="active">
+            Area
+          </button>
+        </div>
+        <div className="content-box">
+          <HuephoriaAreaForm placementData={placementData} onCreate={handleCreateArea} />
+        </div>
+      </div>
     )
   }
   if (!config) {
@@ -648,24 +676,71 @@ export function HuephoriaView({
         <div className="light-designer-designs-row">
         <fieldset className="field">
           <legend>Visualizations</legend>
+          <div className="huephoria-area-controls">
+            {areas.length > 1 ? (
+              <label className="checkbox-row">
+                Area
+                <select name="huephoria-area" value={config.id} onChange={(e) => chooseArea(e.target.value)}>
+                  {(areas.some((a) => a.id === config.id) ? areas : [config, ...areas]).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.metadata?.name ?? a.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <span>{config.metadata?.name ?? config.id}</span>
+            )}
+            <label className="checkbox-row">
+              <PowerSwitch
+                on={config.status === 'active'}
+                onToggle={handleToggleStreaming}
+                disabled={targetingOther || conflict !== undefined || (source.kind !== 'local' && config.status !== 'active')}
+                title={source.kind === 'local' ? conflict : "Remote mode can't stream -- switch to Local mode."}
+              />
+              Stream to lights
+            </label>
+            {!targetingOther && !previewsByItself && (
+              <button type="button" onClick={handleToggleCapture}>
+                {withoutAudio
+                  ? engineState.capturing
+                    ? 'Stop racks'
+                    : 'Start racks'
+                  : engineState.capturing
+                    ? 'Stop capture'
+                    : 'Start capture'}
+              </button>
+            )}
+          </div>
           {engineState.error && <p className="entry-notice">{engineState.error}</p>}
+          {withoutAudio && hasActiveAudioRack && (
+            <p className="entry-notice entry-notice-neutral">
+              This area has no sound, so racks that react to music stay dark. Use an area of type "Music" for those.
+            </p>
+          )}
           {targetingOther ? (
-            <p className="entry-notice">Already syncing a different entertainment area -- stop that capture first.</p>
-          ) : !engineState.capturing ? (
             <p className="entry-notice">
-              No capture running -- start one from this area's Capture button on{' '}
+              A different entertainment area is running. Stop it on{' '}
               <button type="button" className="link-button" onClick={onRequestEntertainment}>
                 Entertainment
               </button>{' '}
-              to see live data here.
+              first.
             </p>
+          ) : !engineState.capturing ? (
+            !withoutAudio && (
+              <p className="field-hint">
+                Start a capture and pick the browser tab that plays your music, with "Share tab audio" turned on.
+              </p>
+            )
           ) : (
             <>
             <div className="light-designer-viz-row">
-            <div className="light-designer-viz-col grow">
-              <canvas ref={canvasRef} width={900} height={200} className="music-visualizer-canvas" />
-              <p className="light-designer-viz-caption">Spectrum</p>
-            </div>
+            {!engineState.withoutAudio && (
+              <div className="light-designer-viz-col grow">
+                <canvas ref={canvasRef} width={900} height={200} className="music-visualizer-canvas" />
+                <p className="light-designer-viz-caption">Spectrum</p>
+              </div>
+            )}
             {hasActiveDesign && (
               <div className="light-designer-viz-col fixed">
                 {spatialVizMode === 'terrain' ? (
@@ -769,12 +844,14 @@ export function HuephoriaView({
                 <p className="light-designer-viz-caption">Output meter</p>
               </div>
             )}
-            <div className="light-designer-viz-col content-fit">
-              <div className="light-designer-beat-box">
-                <BeatMeter withBar />
+            {!engineState.withoutAudio && (
+              <div className="light-designer-viz-col content-fit">
+                <div className="light-designer-beat-box">
+                  <BeatMeter withBar />
+                </div>
+                <p className="light-designer-viz-caption">Beat</p>
               </div>
-              <p className="light-designer-viz-caption">Beat</p>
-            </div>
+            )}
           </div>
           </>
           )}

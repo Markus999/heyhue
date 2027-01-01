@@ -7,6 +7,8 @@ import { recordEntertainmentHandshakeResult, recordEntertainmentPacketSent } fro
 
 const STREAM_PORT = 2100
 export const SEND_INTERVAL_MS = 20
+// The bridge ends a stream after about 10 s without packets. One without channels keeps it open and leaves the lights alone.
+const KEEP_ALIVE_INTERVAL_MS = 1000
 
 const HANDSHAKE_MAX_ATTEMPTS = 3
 const HANDSHAKE_RETRY_DELAY_MS = 500
@@ -313,6 +315,7 @@ export async function startEntertainmentStream({ ip: rawIp, appKey, clientKey, c
     streamedChannelIds: new Set(),
     channels,
     timer: null,
+    lastPacketAt: 0,
     lastSentAt: null,
     lastError: null,
     paused: false,
@@ -322,12 +325,13 @@ export async function startEntertainmentStream({ ip: rawIp, appKey, clientKey, c
     generation: randomUUID(),
   }
   const timer = setInterval(() => {
-    if (session.paused || session.restarting || channels.size === 0) return
-    const packet = buildPacket(
-      configId,
-      [...channels.entries()].map(([channelId, values]) => ({ channelId, values })),
-    )
-    for (const channelId of channels.keys()) session.streamedChannelIds.add(channelId)
+    if (session.restarting) return
+    const idle = session.paused || channels.size === 0
+    if (idle && Date.now() - session.lastPacketAt < KEEP_ALIVE_INTERVAL_MS) return
+    session.lastPacketAt = Date.now()
+    const outgoing = idle ? [] : [...channels.entries()].map(([channelId, values]) => ({ channelId, values }))
+    const packet = buildPacket(configId, outgoing)
+    for (const { channelId } of outgoing) session.streamedChannelIds.add(channelId)
     session.socket.send(packet, (err) => {
       recordEntertainmentPacketSent(!err, source)
       if (err) {

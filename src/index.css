@@ -454,6 +454,14 @@ li:last-child {
   text-decoration: underline;
 }
 
+.huephoria-area-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 0.75rem;
+}
+
 .known-bridges {
   margin: 0.75rem 0;
 }

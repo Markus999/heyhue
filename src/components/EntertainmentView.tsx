@@ -8,7 +8,6 @@ import {
   resumeEntertainmentStream,
   setStopBehavior,
   startDesktopAudioSync,
-  startEntertainmentStream as startLiveStream,
   stopDesktopAudioSync,
   stopEntertainmentStream as stopLiveStream,
   type StopBehavior,
@@ -27,21 +26,25 @@ import {
   type BridgeGroup,
   type BridgeSource,
 } from '../lib/bridgeSource'
+import { startAreaStreaming, stopAreaStreaming } from '../lib/areaStreaming'
 import { isOutsideDialogClick } from '../lib/dialogOutsideClick'
 import {
   deriveDefaultPosition,
   fetchLightPlacementData,
   getChannelLightTargets,
+  hasKnownPosition,
   MAX_ENTERTAINMENT_LIGHTS,
   resolvePositions,
   resolveRoomDimensionsM,
   type LightPlacementData,
   type MemberOption,
 } from '../lib/entertainmentPlacement'
+import { hasLights, isHuephoriaArea, streamingConflict } from '../lib/huephoriaArea'
 import { musicSyncEngine } from '../lib/musicSyncEngine'
 import { drawFrequencyBars } from '../lib/musicVisualizerCanvas'
 import { loadMusicSyncPreference, loadRestGradientLightIds, saveRestGradientLightIds } from '../lib/storage'
 import { listKnownBridges } from '../api/hueRemote'
+import { LightPositionPicker, type SegmentMode } from './LightPositionPicker'
 import { PowerSwitch } from './PowerSwitch'
 import { ResourceIdButton } from './ResourceIdButton'
 
@@ -189,6 +192,7 @@ export function EntertainmentView({
                   <EntertainmentEntryRow
                     key={config.id}
                     config={config}
+                    conflict={streamingConflict(config, data)}
                     source={source}
                     canLiveStream={canLiveStream}
                     entertainmentServiceIdByLightId={placementData?.entertainmentServiceIdByLightId}
@@ -218,6 +222,7 @@ export function EntertainmentView({
 
 function EntertainmentEntryRow({
   config,
+  conflict,
   source,
   canLiveStream,
   entertainmentServiceIdByLightId,
@@ -231,6 +236,7 @@ function EntertainmentEntryRow({
   source: BridgeSource
   canLiveStream: boolean
   entertainmentServiceIdByLightId: Map<string, string> | undefined
+  conflict: string | undefined
   onChanged: () => void
   onOpenInDesigner: (configId: string) => void
   onRequestApiSandbox: EntertainmentViewProps['onRequestApiSandbox']
@@ -329,24 +335,12 @@ function EntertainmentEntryRow({
   }
 
   const handleToggleStreaming = async (nextOn: boolean) => {
-    if (!nextOn && isSyncing) musicSyncEngine.setDriveLights(false)
-    try {
-      await setBridgeEntertainmentStreaming(source, config.id, nextOn ? 'start' : 'stop')
-    } catch (err) {
-      if (!nextOn && isSyncing) musicSyncEngine.setDriveLights(syncState.driveLights)
-      throw err
-    }
-    if (nextOn && canLiveStream && source.kind === 'local') {
-      const lightIds = [
-        ...new Set(getChannelLightTargets(config, entertainmentServiceIdByLightId).flatMap((t) => t.lightIds)),
-      ]
-      const generation = await startLiveStream(source.bridgeIp, config.id, lightIds)
-      if (isSyncing) {
-        musicSyncEngine.setStreamGeneration(config.id, generation)
-        musicSyncEngine.setDriveLights(true)
-      }
-    } else if (!nextOn) {
-      await stopLiveStream(config.id)
+    if (nextOn) {
+      if (canLiveStream) await startAreaStreaming(source, config, getChannelLightTargets(config, entertainmentServiceIdByLightId))
+      else await setBridgeEntertainmentStreaming(source, config.id, 'start')
+    } else {
+      await stopAreaStreaming(source, config)
+      if (isSyncing && syncState.withoutAudio) musicSyncEngine.stop()
       if (desktopAudioRunning) {
         await stopDesktopAudioSync(config.id)
         setDesktopAudioRunning(false)
@@ -369,7 +363,7 @@ function EntertainmentEntryRow({
       }}
     >
       <div className="entertainment-row-main">
-        <PowerSwitch on={config.status === 'active'} onToggle={handleToggleStreaming} />
+        <PowerSwitch on={config.status === 'active'} onToggle={handleToggleStreaming} disabled={conflict !== undefined} title={conflict} />
         <div className="entry-label entertainment-row-name">
           {name}
           {config.configuration_type && (
@@ -424,9 +418,11 @@ function EntertainmentEntryRow({
               {desktopAudioRunning ? 'Stop desktop audio' : 'Desktop audio'}
             </button>
           )}
-          {isCustomDesignArea && (
+          {isHuephoriaArea(config) && (
             <button
               type="button"
+              disabled={!hasLights(config)}
+              title={hasLights(config) ? undefined : 'This area has no lights yet'}
               onClick={(e) => {
                 e.stopPropagation()
                 onOpenInDesigner(config.id)
@@ -1010,11 +1006,6 @@ function ConfirmDeleteEntertainmentDialog({
   )
 }
 
-function hasKnownPosition(lightId: string, data: LightPlacementData): boolean {
-  const deviceId = data.deviceIdByLightId.get(lightId)
-  return Boolean(deviceId && data.devicePositions.has(deviceId))
-}
-
 function hasAnyUnpositioned(options: MemberOption[], data: LightPlacementData): boolean {
   return options.some((light) => !hasKnownPosition(light.id, data))
 }
@@ -1037,178 +1028,6 @@ function membershipUnchanged(
     if (!(a && b && a.x === b.x && a.y === b.y && a.z === b.z)) return false
     return splitLightIds.has(id) === initialSplitLightIds.has(id)
   })
-}
-
-type SegmentMode = 'none' | 'streaming' | 'rest'
-
-function LightPositionPicker({
-  options,
-  placementData,
-  selectedLightIds,
-  splitLightIds,
-  restGradientLightIds,
-  onToggle,
-  onSetSegmentMode,
-  onRequestPositioning,
-}: {
-  options: MemberOption[]
-  placementData: LightPlacementData
-  selectedLightIds: string[]
-  splitLightIds: Set<string>
-  restGradientLightIds?: Set<string>
-  onToggle: (lightId: string) => void
-  onSetSegmentMode: (lightId: string, mode: SegmentMode) => void
-  onRequestPositioning: (lightId: string) => void
-}) {
-  const [expandedRoomIds, setExpandedRoomIds] = useState<Set<string>>(new Set())
-  if (options.length === 0) return <p>No lights available.</p>
-
-  const atCap = selectedLightIds.length >= MAX_ENTERTAINMENT_LIGHTS
-
-  const roomIdByLightId = new Map<string, string>()
-  for (const light of options) {
-    const deviceId = placementData.deviceIdByLightId.get(light.id)
-    const room = deviceId ? placementData.rooms.find((r) => r.children?.some((c) => c.rtype === 'device' && c.rid === deviceId)) : undefined
-    if (room) roomIdByLightId.set(light.id, room.id)
-  }
-  const lightsByRoomId = new Map<string, MemberOption[]>()
-  const ungrouped: MemberOption[] = []
-  for (const light of options) {
-    const roomId = roomIdByLightId.get(light.id)
-    if (!roomId) {
-      ungrouped.push(light)
-      continue
-    }
-    const bucket = lightsByRoomId.get(roomId)
-    if (bucket) bucket.push(light)
-    else lightsByRoomId.set(roomId, [light])
-  }
-
-  const toggleRoomExpanded = (roomId: string) => {
-    setExpandedRoomIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(roomId)) next.delete(roomId)
-      else next.add(roomId)
-      return next
-    })
-  }
-
-  const toggleRoomLights = (roomLights: MemberOption[], checked: boolean) => {
-    for (const light of roomLights) {
-      const alreadyChecked = selectedLightIds.includes(light.id)
-      if (checked !== alreadyChecked) onToggle(light.id)
-    }
-  }
-
-  const renderLightRow = (light: MemberOption) => {
-    const checked = selectedLightIds.includes(light.id)
-    const positioned = hasKnownPosition(light.id, placementData)
-    const segmentCount = placementData.entertainmentSegmentCountByLightId.get(light.id) ?? 1
-    const mode: SegmentMode = splitLightIds.has(light.id) ? 'streaming' : restGradientLightIds?.has(light.id) ? 'rest' : 'none'
-    return (
-      <div key={light.id} className="entertainment-position-row">
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            name={`entertainment-light-${light.id}`}
-            checked={checked}
-            disabled={atCap && !checked}
-            onChange={() => onToggle(light.id)}
-          />
-          {light.name}
-        </label>
-        {checked && segmentCount > 1 && (restGradientLightIds ? (
-          <div className="entertainment-position-segment-mode" role="radiogroup" aria-label={`${light.name} segmentation`}>
-            {(
-              [
-                ['none', 'No segmentation'],
-                ['streaming', 'Via Streaming API (2 zones)'],
-                ['rest', 'Via REST gradient (up to 5 zones)'],
-              ] as [SegmentMode, string][]
-            ).map(([value, label]) => (
-              <label key={value} className="checkbox-row entertainment-position-split">
-                <input
-                  type="radio"
-                  name={`entertainment-light-segmode-${light.id}`}
-                  checked={mode === value}
-                  onChange={() => onSetSegmentMode(light.id, value)}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-        ) : (
-          <label className="checkbox-row entertainment-position-split">
-            <input
-              type="checkbox"
-              name={`entertainment-light-split-${light.id}`}
-              checked={splitLightIds.has(light.id)}
-              onChange={() => onSetSegmentMode(light.id, mode === 'streaming' ? 'none' : 'streaming')}
-            />
-            Split into 2 zones
-          </label>
-        ))}
-        {!positioned && (
-          <button
-            type="button"
-            className="icon-button entertainment-position-warning"
-            title="needs positioning"
-            aria-label={`${light.name} needs positioning`}
-            onClick={() => onRequestPositioning(light.id)}
-          >
-            ⚠️
-          </button>
-        )}
-      </div>
-    )
-  }
-
-  return (
-    <div className="entertainment-position-list">
-      <p className={selectedLightIds.length > MAX_ENTERTAINMENT_LIGHTS ? 'entry-notice' : 'field-hint'}>
-        {selectedLightIds.length} / {MAX_ENTERTAINMENT_LIGHTS} lights -- that's the bridge's own hard cap per entertainment area,
-        not a HeyHue limit.
-        {selectedLightIds.length > MAX_ENTERTAINMENT_LIGHTS && ' Unselect some lights, otherwise this selection is not saved.'}
-      </p>
-      {placementData.rooms.map((room) => {
-        const roomLights = lightsByRoomId.get(room.id)
-        if (!roomLights || roomLights.length === 0) return null
-        const expanded = expandedRoomIds.has(room.id)
-        const selectedCount = roomLights.filter((l) => selectedLightIds.includes(l.id)).length
-        const roomChecked = selectedCount === roomLights.length
-        const roomPartiallyPicked = selectedCount > 0 && !roomChecked
-        return (
-          <div key={room.id} className="switch-target-room">
-            <div className="switch-target-room-header">
-              <button
-                type="button"
-                className="switch-target-room-chevron"
-                aria-expanded={expanded}
-                aria-label={expanded ? `Collapse ${room.metadata?.name ?? room.id}` : `Expand ${room.metadata?.name ?? room.id}`}
-                onClick={() => toggleRoomExpanded(room.id)}
-              >
-                {expanded ? '▾' : '▸'}
-              </button>
-              <label className="checkbox-row">
-                <input
-                  type="checkbox"
-                  checked={roomChecked}
-                  disabled={atCap && !roomChecked}
-                  ref={(el) => {
-                    if (el) el.indeterminate = roomPartiallyPicked
-                  }}
-                  onChange={(e) => toggleRoomLights(roomLights, e.target.checked)}
-                />
-                {room.metadata?.name ?? room.id}
-              </label>
-            </div>
-            {expanded && <div className="switch-target-room-lights">{roomLights.map(renderLightRow)}</div>}
-          </div>
-        )
-      })}
-      {ungrouped.map(renderLightRow)}
-    </div>
-  )
 }
 
 function SyncSetupWizard({

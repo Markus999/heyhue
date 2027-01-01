@@ -198,3 +198,8 @@ export async function syncEntertainmentPositionsForDevice(source: BridgeSource, 
     console.error(`Failed to sync entertainment position for device ${deviceId}:`, err)
   }
 }
+
+export function hasKnownPosition(lightId: string, data: LightPlacementData): boolean {
+  const deviceId = data.deviceIdByLightId.get(lightId)
+  return Boolean(deviceId && data.devicePositions.has(deviceId))
+}

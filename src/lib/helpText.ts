@@ -192,7 +192,12 @@ export const HELP_TEXT: Record<string, string> = {
   'edit-entertainment-name':
     'Define here the name of your entertainment area.',
   'edit-entertainment-config-type':
-    'Define here the type of your entertainment area. Currently it seems the chosen type is irrelevant.',
+    'Define here the type of your entertainment area. The bridge treats all types the same, but Huephoria does not: ' +
+    '"Music" areas listen to sound, "Other" areas run racks that need no sound. The remaining types don\'t show up in Huephoria.',
+  'huephoria-area-type':
+    'Music: for racks that react to sound, such as VU Meter. You capture a browser tab to listen to.\n' +
+    'Other: for racks that need no sound, such as Color fade or Fixed color. Nothing has to be captured.\n\n' +
+    'You can change the type later on the Entertainment tab.',
   'group-form-name':
     "Define here this room/zone's name -- saved straight to the bridge, same name the official app and every other field/picker here shows.",
   'group-form-archetype':

@@ -38,7 +38,7 @@ import {
 import { getBridgeScenes, setLightGradient, type BridgeSource } from './bridgeSource'
 import { bumpReleaseEpoch } from './releaseLights'
 import { compensateRandomPixelatedOrder, GRADIENT_STYLES } from './gradientStyles'
-import { captureTabAudio, type AudioCapture } from './musicCapture'
+import { captureTabAudio, createSilentCapture, type AudioCapture } from './musicCapture'
 import {
   averageRgb,
   colorForStateRgb,
@@ -151,6 +151,7 @@ const TEMPO_STABILIZE_MS = 3000
 
 export interface MusicSyncEngineState {
   capturing: boolean
+  withoutAudio: boolean
   driveLights: boolean
   error: string | null
   activeConfigId: string | null
@@ -351,6 +352,7 @@ class MusicSyncEngine {
   getState(): MusicSyncEngineState {
     return {
       capturing: Boolean(this.capture),
+      withoutAudio: this.capture?.withoutAudio ?? false,
       driveLights: this.driveLights,
       error: this.error,
       activeConfigId: this.configId,
@@ -366,6 +368,7 @@ class MusicSyncEngine {
 
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener)
+    listener(this.getState())
     return () => this.listeners.delete(listener)
   }
 
@@ -511,7 +514,10 @@ class MusicSyncEngine {
   }
 
   setTarget(configId: string, channels: ChannelLightTarget[]) {
-    if (this.capture && this.configId && this.configId !== configId) return
+    if (this.capture && this.configId && this.configId !== configId) {
+      if (!this.isIdlePreview()) return
+      this.stop()
+    }
     const configChanged = this.configId !== configId
     this.configId = configId
     this.channels = channels
@@ -578,8 +584,12 @@ class MusicSyncEngine {
     this.notify()
   }
 
+  isIdlePreview(): boolean {
+    return Boolean(this.capture?.withoutAudio) && !this.driveLights
+  }
+
   private takeLightsFromTickers(newlyActiveDesignIds: string[]) {
-    if (!this.capture || newlyActiveDesignIds.length === 0) return
+    if (!this.capture || this.isIdlePreview() || newlyActiveDesignIds.length === 0) return
     bumpReleaseEpoch()
     const source = this.source
     if (source?.kind !== 'local') return
@@ -926,11 +936,22 @@ class MusicSyncEngine {
     } finally {
       this.starting = false
     }
+    this.run(capture)
+  }
+
+  startWithoutAudio(): boolean {
+    if (this.capture || this.starting) return false
+    this.error = null
+    this.run(createSilentCapture())
+    return true
+  }
+
+  private run(capture: AudioCapture) {
     this.capture = capture
     void this.resyncDriveLights(capture)
     this.startReleasePolling()
     this.takeLightsFromTickers([...this.activeDesignIds])
-    if (this.configId) saveMusicSyncPreference({ configId: this.configId })
+    if (this.configId && !capture.withoutAudio) saveMusicSyncPreference({ configId: this.configId })
     this.envelopes.clear()
     this.sharedEnvelopes.clear()
     this.waveHistory.clear()
@@ -1510,7 +1531,7 @@ class MusicSyncEngine {
 
   private yieldDesignsForLights(wanted: Set<string>): string[] {
     const configId = this.configId
-    if (!this.capture || !configId || wanted.size === 0) return []
+    if (!this.capture || this.isIdlePreview() || !configId || wanted.size === 0) return []
     const channelIds = new Set(
       this.channels
         .filter((c) => (c.lightId !== null && wanted.has(c.lightId)) || c.lightIds.some((id) => wanted.has(id)))
@@ -1612,13 +1633,13 @@ class MusicSyncEngine {
 
   stop() {
     cancelAnimationFrame(this.rafId)
+    if (!this.capture?.withoutAudio) saveMusicSyncPreference(null)
     this.capture?.stop()
     this.capture = null
     this.stopReleasePolling()
     this.driveLights = false
     this.streamGeneration = null
     this.pendingReleasedConfigId = null
-    saveMusicSyncPreference(null)
     this.notify()
   }
 }
