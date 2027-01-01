@@ -89,7 +89,7 @@ const GRADIENT_ROTATION_MODE_LABELS: Record<GradientRotationMode, string> = {
   beat: 'Beat sync',
 }
 
-const GRADIENT_BRIGHTNESS_SOURCES = ['fixed', 'bands'] as const
+const GRADIENT_COLOR_SOURCES = ['fixed', 'bands'] as const
 
 const GRADIENT_ORIENTATIONS = ['normal', 'reversed'] as const
 
@@ -721,7 +721,7 @@ export function HuephoriaView({
           {engineState.error && <p className="entry-notice">{engineState.error}</p>}
           {withoutAudio && hasActiveAudioRack && (
             <p className="entry-notice entry-notice-neutral">
-              This area has no sound, so racks that react to music stay dark. Use an area of type "Music" for those.
+              This area has no sound, so racks can't react to music here. Use an area of type "Music" for that.
             </p>
           )}
           {targetingOther ? (
@@ -1063,11 +1063,7 @@ function DesignEditor({
   }
 
   const updateBand = (bandId: string, patch: Partial<FrequencyBand>) => {
-    if (design.kind !== 'audio') return
-    onChange({ ...design, bands: design.bands.map((b) => (b.id === bandId ? { ...b, ...patch } : b)) })
-  }
-  const updateGradientBand = (bandId: string, patch: Partial<FrequencyBand>) => {
-    if (design.kind !== 'gradient') return
+    if (design.kind !== 'audio' && design.kind !== 'gradient') return
     onChange({ ...design, bands: design.bands.map((b) => (b.id === bandId ? { ...b, ...patch } : b)) })
   }
   const toggleGradientBandReactive = (next: boolean) => {
@@ -1179,7 +1175,7 @@ function DesignEditor({
         onChange: (color) => onChange({ ...design, endColorSource: { kind: 'fixed', color } }),
       }
     }
-    if (openColorField.startsWith('band:') && design.kind === 'audio') {
+    if (openColorField.startsWith('band:') && (design.kind === 'audio' || design.kind === 'gradient')) {
       const bandId = openColorField.slice('band:'.length)
       const band = design.bands.find((b) => b.id === bandId)
       if (band && band.colorSource.kind === 'fixed') {
@@ -1234,7 +1230,7 @@ function DesignEditor({
             </label>
 
             <div className="design-editor-knobs-row">
-              <label className="field-hint knob-field-hint" title="Master dimmer for this design's own output -- doesn't change how reactive it is, just caps how bright its lights are allowed to get">
+              <label className="field-hint knob-field-hint" title={design.kind === 'gradient' ? 'The bridge takes only colors for a gradient, no brightness' : "Master dimmer for this design's own output -- doesn't change how reactive it is, just caps how bright its lights are allowed to get"}>
                 Brightness
                 <Knob
                   label="Design brightness"
@@ -1244,6 +1240,7 @@ function DesignEditor({
                   value={design.brightness}
                   onChange={(v) => onChange({ ...design, brightness: v })}
                   formatValue={(v) => `${Math.round(v * 100)}%`}
+                  disabled={design.kind === 'gradient'}
                 />
               </label>
               {design.kind === 'audio' && (
@@ -1454,12 +1451,12 @@ function DesignEditor({
               />
               <label
                 className="field-hint knob-field-hint"
-                title="What sets the brightness along the light: Fixed keeps it even, Bands lets the music drive each position"
+                title="Fixed keeps the colors as set. Bands lets the music move each color toward the color of its band"
               >
                 Source
                 <ChoiceKnob
-                  label="Brightness source"
-                  options={GRADIENT_BRIGHTNESS_SOURCES}
+                  label="Color source"
+                  options={GRADIENT_COLOR_SOURCES}
                   value={design.bandReactive ? 'bands' : 'fixed'}
                   onChange={(source) => toggleGradientBandReactive(source === 'bands')}
                   formatOption={(source) => (source === 'bands' ? 'Bands' : 'Fixed')}
@@ -1487,63 +1484,31 @@ function DesignEditor({
             </div>
           </fieldset>
           {design.bandReactive && (
-            <fieldset className="field design-kind-box">
+            <fieldset className="field">
               <legend>Bands</legend>
               <p className="field-hint">
-                Like a VU meter: one band per color, and each band sets the brightness at its own position on the light.
-                Band 1 is always the first position, even while Rotation moves the colors.
+                One band per color: the quiet color comes from the color wheel, the loud color is set in the band. Rotation
+                moves only the quiet colors.
               </p>
-              <div className="band-box-list">
-                {design.bands.map((band) => (
-                  <div key={band.id} className="band-box">
-                    <div className="band-box-analyzer">
-                      <BandRangeEditor
-                        band={band}
-                        siblingBands={design.bands.filter((b) => b.id !== band.id)}
-                        onChange={(patch) => updateGradientBand(band.id, patch)}
-                      />
-                    </div>
-                    <div className="band-box-knobs">
-                      <label className="field-hint knob-field-hint" title="How strongly this band's own raw level drives brightness">
-                        Sensitivity
-                        <Knob
-                          label="Band sensitivity"
-                          min={0}
-                          max={3}
-                          step={0.05}
-                          value={band.sensitivity}
-                          onChange={(v) => updateGradientBand(band.id, { sensitivity: v })}
-                          formatValue={(v) => `${v.toFixed(2)}×`}
-                        />
-                      </label>
-                      <label className="field-hint knob-field-hint" title="How quickly this band's own envelope rises toward a louder reading">
-                        Attack
-                        <Knob
-                          label="Band attack"
-                          min={0}
-                          max={1000}
-                          step={10}
-                          value={band.attackMs}
-                          onChange={(v) => updateGradientBand(band.id, { attackMs: Math.round(v) })}
-                          formatValue={(v) => `${Math.round(v)}ms`}
-                        />
-                      </label>
-                      <label className="field-hint knob-field-hint" title="How quickly this band's own envelope falls back toward a quieter reading">
-                        Release
-                        <Knob
-                          label="Band release"
-                          min={0}
-                          max={2000}
-                          step={20}
-                          value={band.releaseMs}
-                          onChange={(v) => updateGradientBand(band.id, { releaseMs: Math.round(v) })}
-                          formatValue={(v) => `${Math.round(v)}ms`}
-                        />
-                      </label>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              {design.bands.map((band) => (
+                <BandBox
+                  key={band.id}
+                  band={band}
+                  siblingBands={design.bands.filter((b) => b.id !== band.id)}
+                  onChange={(patch) => updateBand(band.id, patch)}
+                  colorEditor={
+                    <ColorSourceEditor
+                      colorSource={band.colorSource}
+                      onChange={(colorSource) => updateBand(band.id, { colorSource })}
+                      scenes={scenes}
+                      scenesById={scenesById}
+                      fieldKey={`band:${band.id}`}
+                      setOpenColorField={setOpenColorField}
+                      idPrefix={`band-${band.id}`}
+                    />
+                  }
+                />
+              ))}
             </fieldset>
           )}
         </fieldset>

@@ -31,6 +31,7 @@ import {
   type Playlist,
   type StrobeLightDesign,
   type WaveGeometry,
+  type GradientLightDesign,
   type WaveLightDesign,
   isWaveFieldModulated,
   waveUsesBand,
@@ -47,6 +48,7 @@ import {
   stateHasColor,
   type V2SceneAction,
 } from './sceneColor'
+import { lerpColor, type RgbColor } from './sceneEffects'
 import {
   loadBeatBandRange,
   loadBeatTempoRange,
@@ -324,8 +326,7 @@ class MusicSyncEngine {
   private lastGradientDesignPushTime = 0
   private gradientPushDebug = new Map<string, GradientPushDebug>()
   private gradientRotationStep = new Map<string, number>()
-  private gradientBandEnvelopes = new Map<string, number>()
-  private gradientBandBrightness = new Map<string, number[]>()
+  private gradientBandLevels = new Map<string, number>()
   private gradientSendQueue: Promise<void> = Promise.resolve()
   private gradientPendingSends = new Map<string, { points: { color: { xy: { x: number; y: number } } }[]; mode: string }>()
   private gradientSendScheduled = new Set<string>()
@@ -455,6 +456,9 @@ class MusicSyncEngine {
         liveBandKeys.add(`${d.id}:level`)
         liveBandKeys.add(`${d.id}:color`)
         liveBandKeys.add(`${d.id}:${d.band.id}`)
+      } else if (d.kind === 'gradient') {
+        liveBandKeys.add(`${d.id}:level`)
+        for (const b of d.bands) liveBandKeys.add(`${d.id}:${b.id}`)
       } else if (d.kind !== 'audio') {
         liveBandKeys.add(`${d.id}:level`)
       } else {
@@ -462,6 +466,7 @@ class MusicSyncEngine {
       }
     }
     for (const key of this.sharedEnvelopes.keys()) if (!liveBandKeys.has(key)) this.sharedEnvelopes.delete(key)
+    for (const key of this.gradientBandLevels.keys()) if (!liveBandKeys.has(key)) this.gradientBandLevels.delete(key)
     for (const key of this.waveHistory.keys()) if (!liveBandKeys.has(key)) this.waveHistory.delete(key)
     for (const key of this.resolvedBandColors.keys()) if (!liveBandKeys.has(key)) this.resolvedBandColors.delete(key)
     for (const key of this.onsetRollingAvg.keys()) if (!liveBandKeys.has(key)) this.onsetRollingAvg.delete(key)
@@ -483,7 +488,7 @@ class MusicSyncEngine {
       else if (colorSource.kind === 'scene') sceneSources.push({ key, colorSource })
     }
     for (const design of this.designs.values()) {
-      if (design.kind === 'audio') {
+      if (design.kind === 'audio' || design.kind === 'gradient') {
         for (const band of design.bands) collect(`${design.id}:${band.id}`, band.colorSource)
       } else if (design.kind === 'strobe') {
         collect(`${design.id}:color`, design.colorSource)
@@ -954,6 +959,7 @@ class MusicSyncEngine {
     if (this.configId && !capture.withoutAudio) saveMusicSyncPreference({ configId: this.configId })
     this.envelopes.clear()
     this.sharedEnvelopes.clear()
+    this.gradientBandLevels.clear()
     this.waveHistory.clear()
     this.onsetRollingAvg.clear()
     this.onsetLastTime.clear()
@@ -1014,6 +1020,14 @@ class MusicSyncEngine {
           this.pushWaveHistory(`${design.id}:${design.band.id}`, now, signal)
           const label = isWaveFieldModulated(design, 'wave:source') ? design.band.label : design.name
           bandEnvelopeUpdates.push({ designId: design.id, bandId: design.band.id, label, pure: measured.raw, modified: signal })
+        }
+        if (design.kind === 'gradient' && design.bandReactive) {
+          for (const band of design.bands) {
+            const measured = this.stepBand(design.id, band, { sensitivity: 1, softness: 0 }, spectrum, now, elapsedMs)
+            const level = applySharpness(measured.envelope, measured.band.sharpness)
+            this.gradientBandLevels.set(`${design.id}:${band.id}`, level)
+            bandEnvelopeUpdates.push({ designId: design.id, bandId: band.id, label: band.label, pure: measured.raw, modified: level })
+          }
         }
         if (design.kind !== 'audio') continue
         const modOffsets = resolveModulatorOffsets(design.modulators, now, this.getCurrentBeatSync())
@@ -1103,36 +1117,15 @@ class MusicSyncEngine {
               })
             }
           } else if (design.kind === 'gradient') {
-            const beat = this.getCurrentBeatSync()
-            const brightness = applyModulator(resolveModulatorOffsets(design.modulators, now, beat), 'design:brightness', design.brightness)
             const isRotationBeat = tempo.pulse && (this.nextBeatIndex - 1) % design.rotationEveryBeats === 0
             if (design.rotationMode === 'beat' && isRotationBeat && tempo.confidence >= design.rotationMinConfidence) {
               this.gradientRotationStep.set(design.id, (this.gradientRotationStep.get(design.id) ?? 0) + 1)
             }
-            if (design.bandReactive && design.bands.length > 0) {
-              const multipliers = design.bands.map((band) => {
-                const bandKey = `${design.id}:${band.id}`
-                const sourceData = band.source === 'harmonic' ? (hpss?.harmonic ?? data) : band.source === 'percussive' ? (hpss?.percussive ?? data) : data
-                const raw = Math.min(1, bandEnergy(sourceData, nyquist, band.freqLo, band.freqHi, band.shape) * band.sensitivity)
-                const prev = this.gradientBandEnvelopes.get(bandKey) ?? 0
-                const next = stepEnvelope(prev, raw, elapsedMs, band.attackMs, band.releaseMs)
-                this.gradientBandEnvelopes.set(bandKey, next)
-                bandEnvelopeUpdates.push({ designId: design.id, bandId: band.id, label: band.label, pure: raw, modified: next })
-                return next
-              })
-              this.gradientBandBrightness.set(design.id, multipliers)
-            } else {
-              this.gradientBandBrightness.delete(design.id)
-            }
-            const sum = design.colors.reduce((acc, c) => ({ r: acc.r + c.r, g: acc.g + c.g, b: acc.b + c.b }), { r: 0, g: 0, b: 0 })
-            const count = design.colors.length || 1
-            const previewColor = {
-              r: clamp255((sum.r / count) * brightness),
-              g: clamp255((sum.g / count) * brightness),
-              b: clamp255((sum.b / count) * brightness),
-            }
+            const previewColor = rgbToObj(averageRgb(this.liveGradientColors(design, now).map((c) => [c.r, c.g, c.b])))
             this.resolvedBandColors.set(`${design.id}:level`, previewColor)
-            bandEnvelopeUpdates.push({ designId: design.id, bandId: 'level', label: design.name, pure: brightness, modified: brightness })
+            if (!design.bandReactive) {
+              bandEnvelopeUpdates.push({ designId: design.id, bandId: 'level', label: design.name, pure: 1, modified: 1 })
+            }
             for (const channelId of design.channelIds) {
               channelColorByChannelId.set(channelId, { channelId, ...previewColor })
             }
@@ -1459,36 +1452,38 @@ class MusicSyncEngine {
     }
   }
 
+  private liveGradientColors(design: GradientLightDesign, now: number): RgbColor[] {
+    const inOrder = <T>(items: T[]): T[] => (design.reversed ? [...items].reverse() : items)
+    const base = inOrder(design.colors)
+    const n = base.length
+    let rotated = base
+    if (design.rotationMode !== 'off' && n > 1) {
+      const rawStep =
+        design.rotationMode === 'timer' ? Math.floor(now / design.rotationEveryMs) : (this.gradientRotationStep.get(design.id) ?? 0)
+      const signedStep = design.rotationDirection === 'backward' ? -rawStep : rawStep
+      const offset = ((signedStep % n) + n) % n
+      rotated = [...base.slice(offset), ...base.slice(0, offset)]
+    }
+    if (!design.bandReactive) return rotated
+    const bands = inOrder(design.bands)
+    return rotated.map((color, i) => {
+      const band = bands[i]
+      if (!band) return color
+      const key = `${design.id}:${band.id}`
+      return lerpColor(color, this.resolveColorSourceList(band.colorSource, key)[0], this.gradientBandLevels.get(key) ?? 0)
+    })
+  }
+
   private pushGradientDesigns(now: number, activeDesigns: LightDesign[]) {
     const source = this.source
     if (!source) return
     if (now - this.lastGradientDesignPushTime < GRADIENT_PUSH_INTERVAL_MS) return
     this.lastGradientDesignPushTime = now
 
-    const beat = this.getCurrentBeatSync()
     for (const design of activeDesigns) {
       if (design.kind !== 'gradient') continue
-      const brightness = applyModulator(resolveModulatorOffsets(design.modulators, now, beat), 'design:brightness', design.brightness)
-      const base = design.reversed ? [...design.colors].reverse() : design.colors
-      let rotated = base
-      if (design.rotationMode !== 'off' && base.length > 1) {
-        const rawStep =
-          design.rotationMode === 'timer' ? Math.floor(now / design.rotationEveryMs) : (this.gradientRotationStep.get(design.id) ?? 0)
-        const signedStep = design.rotationDirection === 'backward' ? -rawStep : rawStep
-        const n = base.length
-        const offset = ((signedStep % n) + n) % n
-        rotated = [...base.slice(offset), ...base.slice(0, offset)]
-      }
-      const multipliers = design.bandReactive ? this.gradientBandBrightness.get(design.id) : undefined
-      const withBandBrightness = multipliers
-        ? rotated.map((color, i) => {
-            const m = multipliers[i] ?? 1
-            return { r: color.r * m, g: color.g * m, b: color.b * m }
-          })
-        : rotated
-      const ordered = compensateRandomPixelatedOrder(withBandBrightness, design.style)
-      const points = ordered.map((color) => {
-        const [x, y] = rgbToXy(clamp255(color.r * brightness), clamp255(color.g * brightness), clamp255(color.b * brightness))
+      const points = compensateRandomPixelatedOrder(this.liveGradientColors(design, now), design.style).map((color) => {
+        const [x, y] = rgbToXy(color.r, color.g, color.b)
         return { color: { xy: { x, y } } }
       })
 

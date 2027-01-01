@@ -67,7 +67,7 @@ function sampleGradient(stops: { at: number; color: RgbColor }[], t: number): Rg
   return last.color
 }
 
-function lerpColor(a: RgbColor, b: RgbColor, f: number): RgbColor {
+export function lerpColor(a: RgbColor, b: RgbColor, f: number): RgbColor {
   return {
     r: Math.round(a.r + (b.r - a.r) * f),
     g: Math.round(a.g + (b.g - a.g) * f),
