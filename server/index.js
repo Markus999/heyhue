@@ -115,7 +115,14 @@ import {
   stopEntertainmentStream,
   waitForPendingClose,
 } from './entertainment.js'
-import { findWebhookAutomation, fireWebhookAutomation, runAction, startAutomationEngine } from './automationEngine.js'
+import {
+  eventstreamStatus,
+  findWebhookAutomation,
+  fireWebhookAutomation,
+  resumeEventstream,
+  runAction,
+  startAutomationEngine,
+} from './automationEngine.js'
 import { startTelegramBot } from './telegramBot.js'
 import { getActiveStressRun, startStressRun, stopActiveStressRun } from './stressTest.js'
 import { registerOverlayClient } from './overlayBroadcast.js'
@@ -395,6 +402,7 @@ app.get('/bridges', (req, res) => {
       ip,
       hasClientKey: Boolean(clientKey),
       lastSeenAt,
+      eventstream: eventstreamStatus(bridgeId),
     })),
   })
 })
@@ -409,6 +417,24 @@ app.get('/devices/:deviceId/version-history', (req, res) => {
   const { bridgeId } = req.query
   if (!bridgeId) return res.status(400).json({ error: 'Missing bridgeId query param' })
   res.json(getDeviceVersionHistory(bridgeId, req.params.deviceId))
+})
+
+app.post('/bridges/:bridgeId/reconnect', async (req, res) => {
+  const { bridgeId } = req.params
+  const bridge = getBridge(bridgeId)
+  if (!bridge) return res.status(404).json({ error: 'No known bridge with that id.' })
+  let config
+  try {
+    config = await fetchBridgeConfig(bridge.ip)
+  } catch {
+    return res.status(502).json({ error: `No answer from ${bridge.ip}. Is this machine on the same network as the bridge?` })
+  }
+  if (config.bridgeid?.toUpperCase() !== bridgeId.toUpperCase()) {
+    return res.status(409).json({ error: `A different device answers at ${bridge.ip}. Pair the bridge again to update its address.` })
+  }
+  upsertBridge({ bridgeId, ip: bridge.ip })
+  resumeEventstream(bridgeId)
+  res.json({ ok: true })
 })
 
 app.post('/bridges/:bridgeId/check-for-changes', async (req, res) => {

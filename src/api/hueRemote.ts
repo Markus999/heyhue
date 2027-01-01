@@ -65,6 +65,7 @@ export interface KnownBridge {
   ip: string
   hasClientKey: boolean
   lastSeenAt: number
+  eventstream: 'connected' | 'connecting' | 'retrying' | 'paused' | 'off'
 }
 
 export async function listKnownBridges(): Promise<KnownBridge[]> {
@@ -72,6 +73,13 @@ export async function listKnownBridges(): Promise<KnownBridge[]> {
   if (!res.ok) throw new Error(`Failed to load known bridges: ${res.status}`)
   const { bridges } = await res.json()
   return bridges
+}
+
+export async function reconnectKnownBridge(bridgeId: string): Promise<void> {
+  const res = await fetch(`${SERVER_URL}/bridges/${encodeURIComponent(bridgeId)}/reconnect`, { method: 'POST' })
+  if (res.ok) return
+  const payload = await res.json().catch(() => null)
+  throw new Error(payload?.error ?? `Failed to reconnect: ${res.status}`)
 }
 
 export async function getKnownBridgeCredential(

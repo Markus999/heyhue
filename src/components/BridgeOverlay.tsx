@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import { getKnownBridgeCredential, listKnownBridges, type KnownBridge } from '../api/hueRemote'
+import { getKnownBridgeCredential, listKnownBridges, reconnectKnownBridge, type KnownBridge } from '../api/hueRemote'
 import { isOutsideDialogClick } from '../lib/dialogOutsideClick'
 import type { BridgeConfig, ConnectionMode } from '../lib/storage'
 import { DataBox } from './DataBox'
@@ -64,6 +64,7 @@ export function BridgeOverlay({
 
   const [switchingId, setSwitchingId] = useState<string | null>(null)
   const [switchError, setSwitchError] = useState<string | null>(null)
+  const [reconnectingId, setReconnectingId] = useState<string | null>(null)
   const [pairingNew, setPairingNew] = useState(false)
 
   const [revealedAppKey, setRevealedAppKey] = useState<string | null>(null)
@@ -97,6 +98,20 @@ export function BridgeOverlay({
       setRevealError(err instanceof Error ? err.message : 'Failed to reveal app key.')
     } finally {
       setRevealing(false)
+    }
+  }
+
+  const handleReconnect = async (bridge: KnownBridge) => {
+    setReconnectingId(bridge.bridgeId)
+    setSwitchError(null)
+    try {
+      await reconnectKnownBridge(bridge.bridgeId)
+      const reconnected = { lastSeenAt: Date.now(), eventstream: 'connecting' as const }
+      setKnownBridges((bridges) => bridges.map((b) => (b.bridgeId === bridge.bridgeId ? { ...b, ...reconnected } : b)))
+    } catch (err) {
+      setSwitchError(err instanceof Error ? err.message : 'Failed to reconnect.')
+    } finally {
+      setReconnectingId(null)
     }
   }
 
@@ -216,7 +231,21 @@ export function BridgeOverlay({
                             </span>
                           )}
                         </span>
-                        <span className="known-bridge-seen">{formatLastSeen(bridge.lastSeenAt)}</span>
+                        <span className="known-bridge-seen">
+                          {formatLastSeen(bridge.lastSeenAt)}
+                          {bridge.eventstream === 'retrying' && ' · not answering, retrying'}
+                          {bridge.eventstream === 'paused' && ' · not answering, paused'}
+                        </span>
+                        {(bridge.eventstream === 'retrying' || bridge.eventstream === 'paused') && (
+                          <button
+                            type="button"
+                            title="Automations and event logging need this connection. HeyHue stops trying after a day without an answer."
+                            onClick={() => void handleReconnect(bridge)}
+                            disabled={reconnectingId !== null}
+                          >
+                            {reconnectingId === bridge.bridgeId ? 'Reconnecting…' : 'Reconnect'}
+                          </button>
+                        )}
                         {isCurrent ? (
                           <span
                             className={`known-bridge-badge${

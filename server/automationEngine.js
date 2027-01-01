@@ -14,7 +14,7 @@ import {
   setScheduleEndSnapshot,
 } from './db.js'
 import { recordAutomationActionFired, recordEventstreamHeartbeat, recordEventStreamItem } from './newrelicIntegration.js'
-import { fetchV2Resource, HEARTBEAT_PRIORITY, insecureAgent } from './discovery.js'
+import { fetchV2Resource, HEARTBEAT_PRIORITY, insecureAgent, isBridgeDown, onBridgeRecovered } from './discovery.js'
 import { seedFromBridge, updateSensorValue } from './sensorValueCache.js'
 import { releaseLights } from './lightRelease.js'
 
@@ -307,7 +307,7 @@ async function ensureHeartbeatScene(bridge) {
   return null
 }
 
-async function streamOnce(bridge, onHealthy) {
+async function streamOnce(bridge, { onConnected, onHealthy }) {
   const heartbeatScene = await ensureHeartbeatScene(bridge)
   const heartbeatSceneId = heartbeatScene?.sceneId
   void seedFromBridge(bridge, fetchV2Resource)
@@ -337,6 +337,7 @@ async function streamOnce(bridge, onHealthy) {
           reject(new Error(`Bridge responded ${res.statusCode}`))
           return
         }
+        onConnected()
         res.on('data', feed)
         res.on('end', () => {
           if (heartbeatTimer) clearInterval(heartbeatTimer)
@@ -392,23 +393,85 @@ const activeLoops = new Map()
 const RECONNECT_BASE_MS = 3000
 const RECONNECT_MAX_MS = 30 * 60_000
 
-async function runConnectionLoop(bridge, state) {
-  let consecutiveFailures = 0
+const GIVE_UP_AFTER_MS = 24 * 60 * 60_000
+
+function createLoopState() {
+  return { stopped: false, status: 'connecting', failures: 0, failingSince: null, loggedError: null, wake: null }
+}
+
+function waitForWake(state, ms) {
+  return new Promise((resolve) => {
+    const timer = ms === undefined ? null : setTimeout(resolve, ms)
+    state.wake = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+  }).finally(() => {
+    state.wake = null
+  })
+}
+
+function stopLoop(bridgeId) {
+  const state = activeLoops.get(bridgeId)
+  state.stopped = true
+  state.wake?.()
+  activeLoops.delete(bridgeId)
+}
+
+export function resumeEventstream(bridgeId) {
+  const state = activeLoops.get(bridgeId)
+  if (!state) return
+  state.failures = 0
+  state.failingSince = null
+  state.wake?.()
+}
+
+export function eventstreamStatus(bridgeId) {
+  return activeLoops.get(bridgeId)?.status ?? 'off'
+}
+
+function noteConnected(bridgeId, state) {
+  if (state.loggedError) console.log(`[automation-engine] eventstream connected again (bridge ${bridgeId})`)
+  state.status = 'connected'
+  state.failingSince = null
+  state.loggedError = null
+}
+
+function noteFailure(bridgeId, state, err) {
+  state.status = 'retrying'
+  state.failures++
+  state.failingSince ??= Date.now()
+  if (state.loggedError === err.message) return
+  state.loggedError = err.message
+  console.error(`[automation-engine] eventstream error (bridge ${bridgeId}), retrying quietly:`, err.message)
+}
+
+async function runConnectionLoop(bridgeId, state) {
   for (;;) {
-    if (state.stopped) return
+    const bridge = getBridge(bridgeId)
+    if (state.stopped || !bridge) return
     try {
-      await streamOnce(bridge, () => {
-        consecutiveFailures = 0
+      await streamOnce(bridge, {
+        onConnected: () => noteConnected(bridgeId, state),
+        onHealthy: () => {
+          state.failures = 0
+        },
       })
-      consecutiveFailures = 0
+      state.failures = 0
+      state.status = 'connecting'
     } catch (err) {
-      consecutiveFailures++
-      console.error(`[automation-engine] eventstream error (bridge ${bridge.bridgeId}):`, err.message)
+      noteFailure(bridgeId, state, err)
     }
     if (state.stopped) return
-    const delay =
-      consecutiveFailures === 0 ? RECONNECT_BASE_MS : Math.min(RECONNECT_BASE_MS * 2 ** (consecutiveFailures - 1), RECONNECT_MAX_MS)
-    await sleep(delay)
+    if (state.failingSince !== null && Date.now() - state.failingSince >= GIVE_UP_AFTER_MS && isBridgeDown(bridgeId)) {
+      state.status = 'paused'
+      console.log(`[automation-engine] gave up on bridge ${bridgeId} until it answers again or is reconnected by hand`)
+      await waitForWake(state)
+      state.status = 'connecting'
+      continue
+    }
+    const delay = state.failures === 0 ? RECONNECT_BASE_MS : Math.min(RECONNECT_BASE_MS * 2 ** (state.failures - 1), RECONNECT_MAX_MS)
+    await waitForWake(state, delay)
   }
 }
 
@@ -422,19 +485,17 @@ function reconcileConnections() {
     const wanted = shouldConnect(bridge.bridgeId, loggingEnabled, automations)
     const running = activeLoops.has(bridge.bridgeId)
     if (wanted && !running) {
-      const state = { stopped: false }
+      const state = createLoopState()
       activeLoops.set(bridge.bridgeId, state)
-      void runConnectionLoop(bridge, state)
+      void runConnectionLoop(bridge.bridgeId, state)
     } else if (!wanted && running) {
-      activeLoops.get(bridge.bridgeId).stopped = true
-      activeLoops.delete(bridge.bridgeId)
+      stopLoop(bridge.bridgeId)
     }
   }
 
   for (const bridgeId of activeLoops.keys()) {
     if (!knownIds.has(bridgeId)) {
-      activeLoops.get(bridgeId).stopped = true
-      activeLoops.delete(bridgeId)
+      stopLoop(bridgeId)
     }
   }
 }
@@ -737,6 +798,7 @@ async function runScheduleLoop() {
 }
 
 export async function startAutomationEngine() {
+  onBridgeRecovered(resumeEventstream)
   void runScheduleLoop()
   for (;;) {
     reconcileConnections()

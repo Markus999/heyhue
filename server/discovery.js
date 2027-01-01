@@ -236,6 +236,16 @@ const DEFAULT_V2_TIMEOUT_MS = 10_000
 const FAILURE_THRESHOLD = 3
 const bridgeHealth = new Map()
 
+const recoveryListeners = new Set()
+
+export function onBridgeRecovered(listener) {
+  recoveryListeners.add(listener)
+}
+
+export function isBridgeDown(bridgeId) {
+  return bridgeHealth.get(bridgeId)?.state === 'down'
+}
+
 function healthStateFor(bridgeId) {
   let health = bridgeHealth.get(bridgeId)
   if (!health) {
@@ -256,6 +266,7 @@ function recordBridgeSuccess(ip) {
     health.state = 'up'
     console.log(`[bridge-health] bridge ${bridgeId} back up after ${Math.round(downtimeMs / 1000)}s`)
     recordBridgeHealthChanged(bridgeId, 'up', Date.now(), downtimeMs)
+    for (const listener of recoveryListeners) listener(bridgeId)
   }
 }
 
