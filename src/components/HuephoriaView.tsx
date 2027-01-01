@@ -1507,8 +1507,15 @@ function DesignEditor({
                 colors={design.colors}
                 minColors={GRADIENT_STYLES[design.style].minColors}
                 maxColors={GRADIENT_STYLES[design.style].maxColors}
-                onChange={(colors) =>
-                  onChange({ ...design, colors, bands: design.bandReactive ? syncGradientBands(design.bands, colors.length) : design.bands })
+                onChange={(colors, removedIndex) =>
+                  onChange({
+                    ...design,
+                    colors,
+                    bands: syncGradientBands(
+                      design.bands.filter((_, i) => i !== removedIndex),
+                      colors.length,
+                    ),
+                  })
                 }
               />
             </div>

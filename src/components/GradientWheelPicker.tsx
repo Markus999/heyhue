@@ -10,7 +10,7 @@ interface GradientWheelPickerProps {
   colors: RgbColor[]
   minColors: number
   maxColors: number
-  onChange: (colors: RgbColor[]) => void
+  onChange: (colors: RgbColor[], removedIndex?: number) => void
 }
 
 export function GradientWheelPicker({ colors, minColors, maxColors, onChange }: GradientWheelPickerProps) {
@@ -18,6 +18,7 @@ export function GradientWheelPicker({ colors, minColors, maxColors, onChange }: 
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null)
   const [fanOut, setFanOut] = useState<{ x: number; y: number; indices: number[] } | null>(null)
 
+  const openFan = fanOut?.indices.every((i) => i < colors.length) ? fanOut : null
   const points = colors.map((c) => rgbToHueSat(c.r, c.g, c.b))
 
   const nearestPointIndex = (hueVal: number, satVal: number) => {
@@ -86,19 +87,24 @@ export function GradientWheelPicker({ colors, minColors, maxColors, onChange }: 
   const addColor = () => {
     if (colors.length >= maxColors) return
     const last = colors[colors.length - 1] ?? { r: 255, g: 255, b: 255 }
+    setFanOut(null)
     onChange([...colors, last])
   }
 
   const removeColor = (index: number) => {
     if (colors.length <= minColors) return
-    onChange(colors.filter((_, i) => i !== index))
+    setFanOut(null)
+    onChange(
+      colors.filter((_, i) => i !== index),
+      index,
+    )
   }
 
   return (
     <>
       <div ref={wheelRef} className="color-wheel" onPointerDown={handleWheelDown} onPointerMove={handleWheelMove} onPointerUp={handleWheelUp}>
         {points.map((p, i) => {
-          if (fanOut?.indices.includes(i)) return null
+          if (openFan?.indices.includes(i)) return null
           const pos = toWheelPoint(p.hue, p.sat)
           const c = colors[i]
           return (
@@ -112,12 +118,12 @@ export function GradientWheelPicker({ colors, minColors, maxColors, onChange }: 
           )
         })}
 
-        {fanOut && (
+        {openFan && (
           <>
-            {fanOut.indices.map((pointIndex, orderInFan) => {
-              const angle = (orderInFan / fanOut.indices.length) * 2 * Math.PI - Math.PI / 2
-              const optX = fanOut.x + FAN_OUT_OPTION_RADIUS * Math.cos(angle)
-              const optY = fanOut.y + FAN_OUT_OPTION_RADIUS * Math.sin(angle)
+            {openFan.indices.map((pointIndex, orderInFan) => {
+              const angle = (orderInFan / openFan.indices.length) * 2 * Math.PI - Math.PI / 2
+              const optX = openFan.x + FAN_OUT_OPTION_RADIUS * Math.cos(angle)
+              const optY = openFan.y + FAN_OUT_OPTION_RADIUS * Math.sin(angle)
               const c = colors[pointIndex]
               return (
                 <button
