@@ -35,6 +35,7 @@ import {
   type WaveLightDesign,
   isWaveFieldModulated,
   waveUsesBand,
+  gradientUsesMusic,
 } from './audioReactive'
 import { getBridgeScenes, setLightGradient, type BridgeSource } from './bridgeSource'
 import { bumpReleaseEpoch } from './releaseLights'
@@ -211,7 +212,7 @@ function applySharpness(value: number, sharpness: number): number {
 }
 
 function resolveFadeColor(
-  design: FadeLightDesign,
+  design: Pick<FadeLightDesign, 'startColorSource' | 'startBrightness' | 'endBrightness' | 'durationMs' | 'reverse'>,
   elapsedMs: number,
   startColors: { r: number; g: number; b: number }[],
   endColors: { r: number; g: number; b: number }[],
@@ -1002,7 +1003,7 @@ class MusicSyncEngine {
         (d) =>
           (d.kind === 'audio' && d.bands.some((b) => b.source !== 'full')) ||
           (d.kind === 'wave' && waveUsesBand(d) && d.band.source !== 'full') ||
-          (d.kind === 'gradient' && d.bandReactive && d.bands.some((b) => b.source !== 'full')),
+          (d.kind === 'gradient' && d.bandReactive && d.bands.some((b) => b.driver === 'music' && b.source !== 'full')),
       )
       let hpss: { harmonic: Uint8Array; percussive: Uint8Array } | null = null
       if (needsHpss && this.hpssBuffer) {
@@ -1023,6 +1024,7 @@ class MusicSyncEngine {
         }
         if (design.kind === 'gradient' && design.bandReactive) {
           for (const band of design.bands) {
+            if (band.driver !== 'music') continue
             const measured = this.stepBand(design.id, band, { sensitivity: 1, softness: 0 }, spectrum, now, elapsedMs)
             const level = applySharpness(measured.envelope, measured.band.sharpness)
             this.gradientBandLevels.set(`${design.id}:${band.id}`, level)
@@ -1123,7 +1125,7 @@ class MusicSyncEngine {
             }
             const previewColor = rgbToObj(averageRgb(this.liveGradientColors(design, now).map((c) => [c.r, c.g, c.b])))
             this.resolvedBandColors.set(`${design.id}:level`, previewColor)
-            if (!design.bandReactive) {
+            if (!gradientUsesMusic(design)) {
               bandEnvelopeUpdates.push({ designId: design.id, bandId: 'level', label: design.name, pure: 1, modified: 1 })
             }
             for (const channelId of design.channelIds) {
@@ -1468,9 +1470,13 @@ class MusicSyncEngine {
     const bands = inOrder(design.bands)
     return rotated.map((color, i) => {
       const band = bands[i]
-      if (!band) return color
+      if (!band || band.driver === 'fixed') return color
       const key = `${design.id}:${band.id}`
-      return lerpColor(color, this.resolveColorSourceList(band.colorSource, key)[0], this.gradientBandLevels.get(key) ?? 0)
+      const targets = this.resolveColorSourceList(band.colorSource, key)
+      if (band.driver === 'music') return lerpColor(color, targets[0], this.gradientBandLevels.get(key) ?? 0)
+      const colors = band.colorSource.kind === 'multi' ? [color, ...targets] : [color]
+      const fade = { startColorSource: band.colorSource, startBrightness: 1, endBrightness: 1, durationMs: band.fadeMs, reverse: band.fadeBack }
+      return resolveFadeColor(fade, now, colors, targets)
     })
   }
 

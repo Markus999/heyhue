@@ -249,20 +249,34 @@ export interface GradientLightDesign extends LightDesignCommon {
   rotationEveryBeats: BeatInterval
   rotationMinConfidence: number
   bandReactive: boolean
-  bands: FrequencyBand[]
+  bands: GradientBand[]
 }
 
-export function gradientBandDefaults(count: number): FrequencyBand[] {
+export type GradientDriver = 'fixed' | 'time' | 'music'
+
+export interface GradientBand extends FrequencyBand {
+  driver: GradientDriver
+  fadeMs: number
+  fadeBack: boolean
+}
+
+const GRADIENT_BAND_DEFAULTS = { driver: 'music', fadeMs: 5000, fadeBack: true } as const
+
+export function gradientUsesMusic(design: GradientLightDesign): boolean {
+  return design.bandReactive && design.bands.some((band) => band.driver === 'music')
+}
+
+export function gradientBandDefaults(count: number): GradientBand[] {
   const minHz = 20
   const maxHz = 16000
   return Array.from({ length: count }, (_, i) => {
     const lo = minHz * Math.pow(maxHz / minHz, i / count)
     const hi = minHz * Math.pow(maxHz / minHz, (i + 1) / count)
-    return { ...createDefaultBand(), freqLo: Math.round(lo), freqHi: Math.round(hi), label: `Band ${i + 1}` }
+    return { ...GRADIENT_BAND_DEFAULTS, ...createDefaultBand(), freqLo: Math.round(lo), freqHi: Math.round(hi), label: `Band ${i + 1}` }
   })
 }
 
-export function syncGradientBands(bands: FrequencyBand[], targetCount: number): FrequencyBand[] {
+export function syncGradientBands(bands: GradientBand[], targetCount: number): GradientBand[] {
   if (bands.length === targetCount) return bands
   if (bands.length > targetCount) return bands.slice(0, targetCount)
   return [...bands, ...gradientBandDefaults(targetCount).slice(bands.length)]
@@ -968,7 +982,10 @@ export function resolveDesignForChannels(
       rotationEveryBeats: d.rotationEveryBeats ?? 1,
       rotationMinConfidence: d.rotationMinConfidence ?? 0.5,
       bandReactive: d.bandReactive ?? false,
-      bands: syncGradientBands((d.bands ?? []).map(normalizeBand), colors.length),
+      bands: syncGradientBands(
+        (d.bands ?? []).map((band) => ({ ...GRADIENT_BAND_DEFAULTS, ...band, ...normalizeBand(band) })),
+        colors.length,
+      ),
     }
   }
 
