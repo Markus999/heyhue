@@ -1493,11 +1493,19 @@ li:last-child {
   width: 640px;
 }
 
+.gradient-settings-box {
+  width: 420px;
+}
+
 .wave-settings-top,
-.wave-settings-knobs {
+.knob-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--knob-columns, 6), minmax(0, 1fr));
   gap: 0.75rem 0.5rem;
+}
+
+.gradient-settings-box .knob-grid {
+  --knob-columns: 4;
 }
 
 .wave-settings-top {
@@ -1520,15 +1528,15 @@ li:last-child {
   grid-column: span 2;
 }
 
-.wave-settings-controls-col .wave-settings-knobs {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.wave-settings-controls-col .knob-grid {
+  --knob-columns: 2;
 }
 
 .wave-settings-controls-col .design-editor-color-col {
   width: 100%;
 }
 
-.wave-settings-knobs .knob-field-hint {
+.knob-grid .knob-field-hint {
   min-width: 0;
 }
 

@@ -89,6 +89,10 @@ const GRADIENT_ROTATION_MODE_LABELS: Record<GradientRotationMode, string> = {
   beat: 'Beat sync',
 }
 
+const GRADIENT_BRIGHTNESS_SOURCES = ['fixed', 'bands'] as const
+
+const GRADIENT_ORIENTATIONS = ['normal', 'reversed'] as const
+
 const GRADIENT_ROTATION_DIRECTIONS: GradientRotationDirection[] = ['forward', 'backward']
 const GRADIENT_ROTATION_DIRECTION_LABELS: Record<GradientRotationDirection, string> = {
   forward: 'Forward',
@@ -923,7 +927,6 @@ export function HuephoriaView({
           lightNameById={lightNameById}
           commonRoomAspect={commonRoomAspect}
           waveLights={waveLights}
-          driveLights={engineState.driveLights}
           restGradientLightIds={restGradientLightIdSet}
           onChange={(next) => updateDesign(editingDesign.id, () => next)}
         />
@@ -1028,7 +1031,6 @@ function DesignEditor({
   lightNameById,
   commonRoomAspect,
   waveLights,
-  driveLights,
   restGradientLightIds,
   onChange,
 }: {
@@ -1041,7 +1043,6 @@ function DesignEditor({
   lightNameById: Map<string, string>
   commonRoomAspect: RoomAspectExtents | undefined
   waveLights: WaveLightPoint[]
-  driveLights: boolean
   restGradientLightIds: Set<string>
   onChange: (next: LightDesign) => void
 }) {
@@ -1112,6 +1113,7 @@ function DesignEditor({
     onChange({ ...design, style, colors, bands: design.bandReactive ? syncGradientBands(design.bands, colors.length) : design.bands })
   }
 
+  const orientationMatters = design.kind === 'gradient' && (design.colors.length > 2 || design.rotationMode === 'off')
   const orderedChannelTargets = useMemo(() => {
     const claimedHere: ChannelLightTarget[] = []
     const free: ChannelLightTarget[] = []
@@ -1370,29 +1372,101 @@ function DesignEditor({
         <fieldset className="field">
           <legend>Gradient</legend>
           <p className="field-hint">
-            This rack can only claim a channel whose light is marked "Via REST gradient" on the
-            Entertainment tab's own per-light segmentation radio (grey/disabled below otherwise) --
-            same requirement pushGradientWave already has, so this rack's own REST `gradient` PUT
-            never fights that light's regular live DTLS color.
+            Works with lights set to "Via REST gradient" in the area's light list on the Entertainment tab. Other lights
+            are greyed out under Channels.
           </p>
-          {driveLights && (
-            <p className="entry-notice">
-              This area is streaming right now. While a stream controls a light, the bridge ignores
-              this rack's gradient colors on it. If a light doesn't show them, stop streaming.
-            </p>
-          )}
-          <fieldset className="field design-kind-box">
+          <fieldset className="field design-kind-box gradient-settings-box">
             <legend>Settings</legend>
-            <label className="field-hint knob-field-hint">
-              Style
-              <ChoiceKnob
-                label="Gradient style"
-                options={GRADIENT_STYLE_KEYS}
-                value={design.style}
-                onChange={changeGradientStyle}
-                formatOption={(style) => GRADIENT_STYLES[style].label}
+            <div className="knob-grid">
+              <label className="field-hint knob-field-hint">
+                Style
+                <ChoiceKnob
+                  label="Gradient style"
+                  options={GRADIENT_STYLE_KEYS}
+                  value={design.style}
+                  onChange={changeGradientStyle}
+                  formatOption={(style) => GRADIENT_STYLES[style].label}
+                />
+              </label>
+              <label
+                className="field-hint knob-field-hint"
+                title={
+                  orientationMatters
+                    ? 'Order of the colors along the light'
+                    : 'With two colors and Rotation on, both orders look the same'
+                }
+              >
+                Orientation
+                <ChoiceKnob
+                  label="Orientation"
+                  options={GRADIENT_ORIENTATIONS}
+                  value={design.reversed ? 'reversed' : 'normal'}
+                  onChange={(orientation) => onChange({ ...design, reversed: orientation === 'reversed' })}
+                  formatOption={(orientation) => (orientation === 'reversed' ? 'Reversed' : 'Normal')}
+                  disabled={!orientationMatters}
+                />
+              </label>
+              <label className="field-hint knob-field-hint">
+                Rotation
+                <ChoiceKnob
+                  label="Rotation mode"
+                  options={GRADIENT_ROTATION_MODES}
+                  value={design.rotationMode}
+                  onChange={(rotationMode) => onChange({ ...design, rotationMode })}
+                  formatOption={(mode) => GRADIENT_ROTATION_MODE_LABELS[mode]}
+                />
+              </label>
+              <label
+                className="field-hint knob-field-hint"
+                title="Which way Rotation moves the colors. Orientation above sets their order."
+              >
+                Direction
+                <ChoiceKnob
+                  label="Rotation direction"
+                  options={GRADIENT_ROTATION_DIRECTIONS}
+                  value={design.rotationDirection}
+                  onChange={(rotationDirection) => onChange({ ...design, rotationDirection })}
+                  formatOption={(dir) => GRADIENT_ROTATION_DIRECTION_LABELS[dir]}
+                  disabled={design.rotationMode === 'off'}
+                />
+              </label>
+              <label className="field-hint knob-field-hint" title="How often Rotation moves the colors when it is set to Timer">
+                Every
+                <Knob
+                  label="Rotate every"
+                  min={100}
+                  max={5000}
+                  step={100}
+                  value={design.rotationEveryMs}
+                  onChange={(v) => onChange({ ...design, rotationEveryMs: v })}
+                  formatValue={(v) => `${Math.round(v)}ms`}
+                  disabled={design.rotationMode !== 'timer'}
+                />
+              </label>
+              <BeatSyncKnobs
+                everyBeats={design.rotationEveryBeats}
+                onEveryBeatsChange={(v) => v !== 'off' && onChange({ ...design, rotationEveryBeats: v })}
+                minConfidence={design.rotationMinConfidence}
+                onMinConfidenceChange={(v) => onChange({ ...design, rotationMinConfidence: v })}
+                disabled={design.rotationMode !== 'beat'}
               />
-            </label>
+              <label
+                className="field-hint knob-field-hint"
+                title="What sets the brightness along the light: Fixed keeps it even, Bands lets the music drive each position"
+              >
+                Source
+                <ChoiceKnob
+                  label="Brightness source"
+                  options={GRADIENT_BRIGHTNESS_SOURCES}
+                  value={design.bandReactive ? 'bands' : 'fixed'}
+                  onChange={(source) => toggleGradientBandReactive(source === 'bands')}
+                  formatOption={(source) => (source === 'bands' ? 'Bands' : 'Fixed')}
+                />
+              </label>
+            </div>
+            <p className="field-hint">
+              Rotation moves the colors along the light, either at a fixed interval or in time with the beat.
+            </p>
             <div className="field">
               <span>Colors</span>
               <p className="field-hint">
@@ -1409,77 +1483,14 @@ function DesignEditor({
                 }
               />
             </div>
-            <button type="button" className="gradient-orientation-button" onClick={() => onChange({ ...design, reversed: !design.reversed })}>
-              ⇄ Reverse orientation
-            </button>
-            <p className="field-hint">
-              Rotation moves the configured color list over time -- Off is today's set-and-left
-              behavior. Timer re-orders it every so many ms (same mechanism Scenes' own "Gradient
-              loop" effect already uses); Beat sync advances one step on every, every 2nd, 4th or 8th
-              beat instead of a fixed interval.
-            </p>
-            <label className="field-hint knob-field-hint">
-              Rotation
-              <ChoiceKnob
-                label="Rotation mode"
-                options={GRADIENT_ROTATION_MODES}
-                value={design.rotationMode}
-                onChange={(rotationMode) => onChange({ ...design, rotationMode })}
-                formatOption={(mode) => GRADIENT_ROTATION_MODE_LABELS[mode]}
-              />
-            </label>
-            <label
-              className="field-hint knob-field-hint"
-              title="Which way Rotation steps through the color list -- NOT the same as Reverse orientation above, which flips the static authored order once, before any rotation runs"
-            >
-              Direction
-              <ChoiceKnob
-                label="Rotation direction"
-                options={GRADIENT_ROTATION_DIRECTIONS}
-                value={design.rotationDirection}
-                onChange={(rotationDirection) => onChange({ ...design, rotationDirection })}
-                formatOption={(dir) => GRADIENT_ROTATION_DIRECTION_LABELS[dir]}
-                disabled={design.rotationMode === 'off'}
-              />
-            </label>
-            {design.rotationMode === 'timer' && (
-              <label className="field-hint knob-field-hint">
-                Every
-                <Knob
-                  label="Rotate every"
-                  min={100}
-                  max={5000}
-                  step={100}
-                  value={design.rotationEveryMs}
-                  onChange={(v) => onChange({ ...design, rotationEveryMs: v })}
-                  formatValue={(v) => `${Math.round(v)}ms`}
-                />
-              </label>
-            )}
-            {design.rotationMode === 'beat' && (
-              <BeatSyncKnobs
-                everyBeats={design.rotationEveryBeats}
-                onEveryBeatsChange={(v) => v !== 'off' && onChange({ ...design, rotationEveryBeats: v })}
-                minConfidence={design.rotationMinConfidence}
-                onMinConfidenceChange={(v) => onChange({ ...design, rotationMinConfidence: v })}
-              />
-            )}
           </fieldset>
-          <fieldset className="field design-kind-box">
-            <legend>Band brightness (experimental)</legend>
-            <p className="field-hint">
-              VU-meter-ish: one band per currently-configured color, each driving that point's own
-              brightness (never its color) -- band 1 always drives whatever color currently sits at
-              the strip's first point, even while Rotation is cycling which color that is. A
-              deliberately simple v1 (raw level + plain attack/release only, not the fuller
-              sensitivity/sharpness/auto-range an Audio rack's own bands get) -- see this project's
-              own TODO for properly sharing that pipeline here later.
-            </p>
-            <label className="checkbox-row">
-              <PowerSwitch on={design.bandReactive} onToggle={async (next) => toggleGradientBandReactive(next)} />
-              React to audio bands
-            </label>
-            {design.bandReactive && (
+          {design.bandReactive && (
+            <fieldset className="field design-kind-box">
+              <legend>Bands</legend>
+              <p className="field-hint">
+                Like a VU meter: one band per color, and each band sets the brightness at its own position on the light.
+                Band 1 is always the first position, even while Rotation moves the colors.
+              </p>
               <div className="band-box-list">
                 {design.bands.map((band) => (
                   <div key={band.id} className="band-box">
@@ -1531,8 +1542,8 @@ function DesignEditor({
                   </div>
                 ))}
               </div>
-            )}
-          </fieldset>
+            </fieldset>
+          )}
         </fieldset>
       )}
 
@@ -1756,7 +1767,7 @@ function DesignEditor({
                     />
                   </div>
                   <div className="wave-settings-controls-col">
-                    <div className="wave-settings-knobs">
+                    <div className="knob-grid">
                       {renderWaveChoice('wave:source')}
                       {renderWaveChoice('wave:waveForm')}
                     </div>
@@ -1790,7 +1801,7 @@ function DesignEditor({
                         </div>
                       </label>
                     )}
-                    <div className="wave-settings-knobs">
+                    <div className="knob-grid">
                       {renderWaveChoice('wave:shape')}
                       {renderWaveChoice('wave:invert')}
                       {renderWaveKnob(rateField)}
@@ -1798,7 +1809,7 @@ function DesignEditor({
                     </div>
                   </div>
                 </div>
-                <div className="wave-settings-knobs">
+                <div className="knob-grid">
                   {renderWaveKnob(speedField)}
                   {renderWaveKnob(depthField)}
                   <label className="field-hint knob-field-hint" title={WAVE_SMOOTHING_TITLE}>
@@ -2331,12 +2342,14 @@ function BeatSyncKnobs({
   allowOff,
   minConfidence,
   onMinConfidenceChange,
+  disabled,
 }: {
   everyBeats: BeatSyncChoice
   onEveryBeatsChange: (value: BeatSyncChoice) => void
   allowOff?: boolean
   minConfidence: number
   onMinConfidenceChange: (value: number) => void
+  disabled?: boolean
 }) {
   return (
     <>
@@ -2351,6 +2364,7 @@ function BeatSyncKnobs({
           value={everyBeats}
           onChange={onEveryBeatsChange}
           formatOption={(v) => (v === 'off' ? 'Off' : formatBeatInterval(v))}
+          disabled={disabled}
         />
       </label>
       <label
@@ -2366,7 +2380,7 @@ function BeatSyncKnobs({
           value={minConfidence}
           onChange={onMinConfidenceChange}
           formatValue={(v) => `${Math.round(v * 100)}%`}
-          disabled={everyBeats === 'off'}
+          disabled={disabled || everyBeats === 'off'}
         />
       </label>
     </>
