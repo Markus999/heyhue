@@ -279,7 +279,7 @@ export function HuephoriaView({
 
   const { data: placementData } = useBridgeResource(source, fetchLightPlacementData)
   const { data: scenes } = useBridgeResource(source, getBridgeScenes)
-  const [gradientCapableLights, setGradientCapableLights] = useState<Map<string, number> | null>(null)
+  const [gradientCapableLights, setGradientCapableLights] = useState<Map<string, number>>(new Map())
   useEffect(() => {
     let cancelled = false
     void fetchGradientCapableLights(source).then((m) => {
@@ -576,16 +576,16 @@ export function HuephoriaView({
       if (!lightId) continue
       if ((channelCountByLightId.get(lightId) ?? 0) > 1) continue
       if (!restGradientLightIds.has(lightId)) continue
-      const capable = gradientCapableLights?.get(lightId)
+      const capable = gradientCapableLights.get(lightId)
       if (capable) result.set(lightId, capable)
     }
     return result
   }, [config, channelTargets, gradientCapableLights])
   const restGradientLightIdSet = useMemo(() => new Set(areaGradientLights.keys()), [areaGradientLights])
   useEffect(() => {
-    if (!config || !placementData || !gradientCapableLights) return
+    if (!config) return
     musicSyncEngine.setGradientTargets(config.id, areaGradientLights)
-  }, [config, areaGradientLights, placementData, gradientCapableLights])
+  }, [config, areaGradientLights])
 
   if (noAreaYet) {
     return (
@@ -1348,7 +1348,6 @@ function DesignEditor({
                 const name = channelDisplayName(c, lightNameById, channelCountByLightId)
                 const gradientEligible = design.kind !== 'gradient' || isGradientChannelClaimable(c.channelId)
                 const gradientIneligible = !claimed && !gradientEligible
-                const staleGradientClaim = claimed && !gradientEligible
                 return (
                   <div key={c.channelId} className="channel-row">
                     <label
@@ -1358,14 +1357,12 @@ function DesignEditor({
                           ? `Also claimed by active design(s): ${activeOtherOwners.map((d) => d.name).join(', ')}`
                           : gradientIneligible
                             ? 'Not marked "Via REST gradient" for this light yet -- set that on the Entertainment tab\'s own per-light segmentation radio first.'
-                            : staleGradientClaim
-                              ? 'This light is not set to "Via REST gradient" on the Entertainment tab, so it only shows the average color. Switch it off here, or change it there if it supports gradients.'
-                              : undefined
+                            : undefined
                       }
                     >
                       <PowerSwitch on={claimed} disabled={gradientIneligible} onToggle={async () => toggleChannel(c.channelId)} />
                       <span className="channel-row-name">
-                        {conflict || staleGradientClaim ? '⚠ ' : ''}
+                        {conflict ? '⚠ ' : ''}
                         {name}
                       </span>
                     </label>

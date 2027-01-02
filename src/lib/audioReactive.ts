@@ -1,4 +1,4 @@
-import { GRADIENT_STYLES, type GradientStyle } from './gradientStyles'
+import { type GradientStyle } from './gradientStyles'
 
 export interface ColorSourceFixed {
   kind: 'fixed'
@@ -983,155 +983,22 @@ export function createEmptyDesign(kind: LightDesignKind, name: string): LightDes
   return { ...common, kind, bands: [createDefaultBand()], channelMappings: [], sensitivity: 1, softness: 0, sharpness: 0 }
 }
 
-function normalizeBand(band: FrequencyBand): FrequencyBand {
-  return { ...CONTINUOUS, ...band, tweenMode: band.tweenMode ?? 'in-out', shape: band.shape ?? 'flat', source: band.source ?? 'full' }
-}
-
 export function resolveDesignForChannels(
   design: LightDesign,
   allAreaChannels: { channelId: number; lightId: string | null }[],
 ): LightDesign {
   const lightIdByChannelId = new Map(allAreaChannels.map((c) => [c.channelId, c.lightId]))
-  const claimedIds = design.channelIds.filter((id) => lightIdByChannelId.has(id))
-  const brightness = design.brightness ?? 1
-  const modulators = design.modulators ?? []
-  const kind: LightDesignKind = design.kind ?? 'audio'
-
-  if (kind === 'static') {
-    const d = design as StaticLightDesign
-    return { ...d, kind, channelIds: claimedIds, brightness, modulators, color: d.color ?? { r: 255, g: 255, b: 255 } }
-  }
-  if (kind === 'strobe') {
-    const d = design as StrobeLightDesign & { color?: { r: number; g: number; b: number } }
-    return {
-      ...d,
-      kind,
-      channelIds: claimedIds,
-      brightness,
-      modulators,
-      colorSource: d.colorSource ?? (d.color ? FIXED(d.color.r, d.color.g, d.color.b) : FIXED(255, 255, 255)),
-      multiColorMode: d.multiColorMode ?? 'loop',
-      frequencyHz: d.frequencyHz ?? 5,
-      burstMs: d.burstMs ?? 1000,
-      cooldownMs: d.cooldownMs ?? 4000,
-      kindModulators: d.kindModulators ?? [],
-    }
-  }
-  if (kind === 'fade') {
-    const d = design as FadeLightDesign & { startColor?: { r: number; g: number; b: number }; endColor?: { r: number; g: number; b: number } }
-    return {
-      ...d,
-      kind,
-      channelIds: claimedIds,
-      brightness,
-      modulators,
-      startColorSource: d.startColorSource ?? (d.startColor ? FIXED(d.startColor.r, d.startColor.g, d.startColor.b) : FIXED(0, 80, 255)),
-      endColorSource: d.endColorSource ?? (d.endColor ? FIXED(d.endColor.r, d.endColor.g, d.endColor.b) : FIXED(255, 60, 0)),
-      startBrightness: d.startBrightness ?? 1,
-      endBrightness: d.endBrightness ?? 1,
-      durationMs: d.durationMs ?? 4000,
-      reverse: d.reverse ?? false,
-      kindModulators: d.kindModulators ?? [],
-    }
-  }
-  if (kind === 'wave') {
-    const d = design as WaveLightDesign & { color?: { r: number; g: number; b: number } }
-    return {
-      ...DEFAULT_WAVE,
-      ...d,
-      kind,
-      channelIds: claimedIds,
-      brightness,
-      modulators,
-      colorSource: d.colorSource ?? (d.color ? FIXED(d.color.r, d.color.g, d.color.b) : FIXED(40, 80, 255)),
-      multiColorMode: d.multiColorMode ?? 'loop',
-      source: d.source ?? 'pulse',
-      band: d.band ? normalizeBand(d.band) : createDefaultWaveBand(),
-      shape: d.shape ?? 'sine',
-      rateHz: d.rateHz ?? 0.5,
-      kindModulators: d.kindModulators ?? [],
-    }
-  }
-  if (kind === 'gradient') {
-    const d = design as GradientLightDesign & { colorA?: { r: number; g: number; b: number }; colorB?: { r: number; g: number; b: number } }
-    const style = d.style ?? 'random'
-    const rawColors = d.colors ?? (d.colorA && d.colorB ? [d.colorA, d.colorB] : [{ r: 0, g: 80, b: 255 }, { r: 255, g: 0, b: 120 }])
-    const { minColors, maxColors } = GRADIENT_STYLES[style]
-    const colors =
-      rawColors.length > maxColors
-        ? rawColors.slice(0, maxColors)
-        : rawColors.length < minColors
-          ? [...rawColors, ...Array.from({ length: minColors - rawColors.length }, () => rawColors[rawColors.length - 1] ?? { r: 255, g: 255, b: 255 })]
-          : rawColors
-    return {
-      ...d,
-      kind,
-      channelIds: claimedIds,
-      brightness,
-      modulators,
-      style,
-      colors,
-      reversed: d.reversed ?? false,
-      rotationMode: d.rotationMode ?? 'off',
-      rotationDirection: d.rotationDirection ?? 'forward',
-      rotationEveryMs: d.rotationEveryMs ?? 1000,
-      rotationEveryBeats: d.rotationEveryBeats ?? 1,
-      rotationMinConfidence: d.rotationMinConfidence ?? 0.5,
-      kindModulators: d.kindModulators ?? [],
-      bandReactive: d.bandReactive ?? false,
-      bands: syncGradientBands(
-        (d.bands ?? []).map((band) => ({ ...GRADIENT_BAND_DEFAULTS, ...band, ...normalizeBand(band) })),
-        colors.length,
-      ),
-    }
-  }
-
-  const legacy = design as AudioLightDesign & { allowWave?: boolean; wave?: Partial<WaveGeometry>; waveModulators?: Modulator[] }
-  if (legacy.allowWave && legacy.wave && legacy.bands.length === 1) {
-    const band = normalizeBand(legacy.bands[0])
-    return {
-      ...DEFAULT_WAVE,
-      ...legacy.wave,
-      kind: 'wave',
-      id: legacy.id,
-      name: legacy.name,
-      channelIds: claimedIds,
-      brightness,
-      modulators: modulators.filter((m) => m.target === 'design:brightness'),
-      source: 'band',
-      band: {
-        ...band,
-        sensitivity: band.sensitivity * (legacy.sensitivity ?? 1),
-        attackMs: band.attackMs + (legacy.softness ?? 0) * (800 - band.attackMs),
-        releaseMs: band.releaseMs + (legacy.softness ?? 0) * (800 - band.releaseMs),
-      },
-      colorSource: band.colorSource,
-      multiColorMode: 'loop',
-      shape: 'sine',
-      rateHz: 0.5,
-      kindModulators: legacy.waveModulators ?? [],
-    }
-  }
-
-  const d = design as AudioLightDesign
-  const byChannelId = new Map(d.channelMappings.map((m) => [m.channelId, m]))
-  const bands = d.bands.map(normalizeBand)
-  const bandIds = new Set(bands.map((b) => b.id))
+  const channelIds = design.channelIds.filter((id) => lightIdByChannelId.has(id))
+  if (design.kind !== 'audio') return { ...design, channelIds }
+  const bandIdsByChannelId = new Map(design.channelMappings.map((m) => [m.channelId, m.bandIds]))
   return {
-    ...d,
-    kind,
-    bands,
-    brightness,
-    softness: d.softness ?? 0,
-    sharpness: d.sharpness ?? 0,
-    channelIds: claimedIds,
-    channelMappings: claimedIds.map((channelId) => {
-      const existing = byChannelId.get(channelId)
-      const lightId = lightIdByChannelId.get(channelId) ?? null
-      if (existing) return { channelId, lightId, bandIds: existing.bandIds.filter((id) => bandIds.has(id)) }
-      return { channelId, lightId, bandIds: bands[0] ? [bands[0].id] : [] }
-    }),
-    modulators: d.modulators ?? [],
+    ...design,
+    channelIds,
+    channelMappings: channelIds.map((channelId) => ({
+      channelId,
+      lightId: lightIdByChannelId.get(channelId) ?? null,
+      bandIds: bandIdsByChannelId.get(channelId) ?? design.bands.slice(0, 1).map((b) => b.id),
+    })),
   }
 }
 
