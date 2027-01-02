@@ -1345,7 +1345,7 @@ li:last-child {
 
 .light-designer-designs-row > fieldset.field:first-child {
   flex: 0 0 auto;
-  max-width: 1300px;
+  max-width: min(100%, 1300px);
 }
 
 .light-designer-designs-row > fieldset.field:last-child {
@@ -1386,6 +1386,17 @@ li:last-child {
 
 .light-designer-viz-col.content-fit {
   flex: 0 1 auto;
+}
+
+.light-designer-no-sound .light-designer-viz-col.fixed {
+  flex: 0 1 auto;
+  width: 450px;
+  max-width: 100%;
+}
+
+.light-designer-no-sound .light-designer-viz-col.meter {
+  width: 0;
+  min-width: 100%;
 }
 
 .light-designer-viz-col .music-visualizer-canvas {

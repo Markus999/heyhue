@@ -693,7 +693,7 @@ export function HuephoriaView({
           />
         ) : (
         <div className="light-designer-designs-row">
-        <fieldset className="field">
+        <fieldset className={`field${engineState.withoutAudio ? ' light-designer-no-sound' : ''}`}>
           <legend>Visualizations</legend>
           <div className="huephoria-area-controls">
             {areas.length > 1 ? (
