@@ -133,7 +133,8 @@ button:hover:not(:disabled) {
   border-color: var(--accent);
 }
 
-button:disabled {
+button:disabled,
+select:disabled {
   opacity: 0.5;
   cursor: default;
 }

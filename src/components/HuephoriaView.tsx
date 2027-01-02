@@ -1555,48 +1555,44 @@ function DesignEditor({
                         formatOption={(driver) => GRADIENT_DRIVER_LABELS[driver]}
                       />
                     </label>
-                    {band.driver === 'time' && (
-                      <>
-                        <label className="field-hint knob-field-hint" title="How long one fade takes. With Multicolor, one round through all colors">
-                          Duration
-                          <Knob
-                            label={`${title} fade duration`}
-                            min={0.5}
-                            max={30}
-                            step={0.5}
-                            value={band.fadeMs / 1000}
-                            onChange={(v) => updateBand(band.id, { fadeMs: Math.round(v * 1000) })}
-                            formatValue={(v) => `${v.toFixed(1)}s`}
-                          />
-                        </label>
-                        <label className="field-hint knob-field-hint" title="Back fades to the wheel color again, Restart jumps to it. Multicolor always runs in a loop">
-                          At the end
-                          <ChoiceKnob
-                            label={`${title} at the end`}
-                            options={GRADIENT_FADE_ENDS}
-                            value={band.fadeBack ? 'back' : 'restart'}
-                            onChange={(end) => updateBand(band.id, { fadeBack: end === 'back' })}
-                            formatOption={(end) => (end === 'back' ? 'Back' : 'Restart')}
-                            disabled={band.colorSource.kind === 'multi'}
-                          />
-                        </label>
-                      </>
-                    )}
-                    {band.driver !== 'fixed' && (
-                      <div className="design-editor-color-col">
-                        <span className="field-hint">{band.driver === 'time' ? 'Fades to' : 'Moves to'}</span>
-                        <ColorSourceEditor
-                          colorSource={band.colorSource}
-                          onChange={(colorSource) => updateBand(band.id, { colorSource })}
-                          scenes={scenes}
-                          scenesById={scenesById}
-                          fieldKey={`band:${band.id}`}
-                          setOpenColorField={setOpenColorField}
-                          idPrefix={`band-${band.id}`}
-                          allowMulti={band.driver === 'time'}
-                        />
-                      </div>
-                    )}
+                    <label className="field-hint knob-field-hint" title="How long one fade takes. With Multicolor, one round through all colors">
+                      Duration
+                      <Knob
+                        label={`${title} fade duration`}
+                        min={0.5}
+                        max={30}
+                        step={0.5}
+                        value={band.fadeMs / 1000}
+                        onChange={(v) => updateBand(band.id, { fadeMs: Math.round(v * 1000) })}
+                        formatValue={(v) => `${v.toFixed(1)}s`}
+                        disabled={band.driver !== 'time'}
+                      />
+                    </label>
+                    <label className="field-hint knob-field-hint" title="Back fades to the wheel color again, Restart jumps to it. Multicolor always runs in a loop">
+                      At the end
+                      <ChoiceKnob
+                        label={`${title} at the end`}
+                        options={GRADIENT_FADE_ENDS}
+                        value={band.fadeBack ? 'back' : 'restart'}
+                        onChange={(end) => updateBand(band.id, { fadeBack: end === 'back' })}
+                        formatOption={(end) => (end === 'back' ? 'Back' : 'Restart')}
+                        disabled={band.driver !== 'time' || band.colorSource.kind === 'multi'}
+                      />
+                    </label>
+                    <div className="design-editor-color-col">
+                      <span className="field-hint">{band.driver === 'music' ? 'Moves to' : 'Fades to'}</span>
+                      <ColorSourceEditor
+                        colorSource={band.colorSource}
+                        onChange={(colorSource) => updateBand(band.id, { colorSource })}
+                        scenes={scenes}
+                        scenesById={scenesById}
+                        fieldKey={`band:${band.id}`}
+                        setOpenColorField={setOpenColorField}
+                        idPrefix={`band-${band.id}`}
+                        allowMulti={band.driver !== 'music'}
+                        disabled={band.driver === 'fixed'}
+                      />
+                    </div>
                   </fieldset>
                 )
               })}
@@ -1983,6 +1979,7 @@ function ColorSourceEditor({
   setOpenColorField,
   idPrefix,
   allowMulti,
+  disabled,
 }: {
   colorSource: ColorSource
   onChange: (next: ColorSource) => void
@@ -1992,12 +1989,14 @@ function ColorSourceEditor({
   setOpenColorField: (key: string | null) => void
   idPrefix: string
   allowMulti?: boolean
+  disabled?: boolean
 }) {
   return (
     <>
       <select
         name={`${idPrefix}-color-kind`}
         value={colorSource.kind}
+        disabled={disabled}
         onChange={(e) => {
           const kind = e.target.value as ColorSource['kind']
           onChange(
@@ -2017,6 +2016,7 @@ function ColorSourceEditor({
         <button
           type="button"
           className="band-color-fake-select"
+          disabled={disabled}
           style={{ background: rgbToCss([colorSource.color.r, colorSource.color.g, colorSource.color.b]) }}
           aria-label="Choose color"
           onClick={() => setOpenColorField(fieldKey)}
@@ -2024,7 +2024,7 @@ function ColorSourceEditor({
           <span className="band-color-fake-select-caret">▾</span>
         </button>
       ) : colorSource.kind === 'multi' ? (
-        <button type="button" className="band-color-fake-select" aria-label="Choose colors" onClick={() => setOpenColorField(`multi:${fieldKey}`)}>
+        <button type="button" className="band-color-fake-select" disabled={disabled} aria-label="Choose colors" onClick={() => setOpenColorField(`multi:${fieldKey}`)}>
           <span className="band-color-fake-select-multi-strip">
             {colorSource.colors.map((c, i) => (
               <span key={i} style={{ background: rgbToCss([c.r, c.g, c.b]) }} />
@@ -2036,6 +2036,7 @@ function ColorSourceEditor({
         <select
           name={`${idPrefix}-color-scene`}
           value={colorSource.sceneId}
+          disabled={disabled}
           onChange={(e) => {
             const scene = scenesById.get(e.target.value)
             onChange({ kind: 'scene', sceneId: e.target.value, sceneName: scene?.metadata?.name ?? '' })
