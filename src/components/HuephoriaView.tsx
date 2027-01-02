@@ -1270,7 +1270,7 @@ function DesignEditor({
             </label>
 
             <div className="design-editor-knobs-row">
-              <label className="field-hint knob-field-hint" title={design.kind === 'gradient' ? 'The bridge takes only colors for a gradient, no brightness' : "Master dimmer for this design's own output -- doesn't change how reactive it is, just caps how bright its lights are allowed to get"}>
+              <label data-help-key="design:brightness" className="field-hint knob-field-hint" title={design.kind === 'gradient' ? 'The bridge takes only colors for a gradient, no brightness' : "Master dimmer for this design's own output -- doesn't change how reactive it is, just caps how bright its lights are allowed to get"}>
                 Brightness
                 <Knob
                   label="Design brightness"
@@ -1285,7 +1285,7 @@ function DesignEditor({
               </label>
               {design.kind === 'audio' && (
                 <>
-                  <label className="field-hint knob-field-hint">
+                  <label data-help-key="design:sensitivity" className="field-hint knob-field-hint">
                     Sensitivity
                     <Knob
                       label="Design sensitivity"
@@ -1297,7 +1297,7 @@ function DesignEditor({
                       formatValue={(v) => `${v.toFixed(1)}×`}
                     />
                   </label>
-                  <label className="field-hint knob-field-hint" title="Scales every band's own attack/release toward a heavily-smoothed ~800ms, on top of whatever each band's own timing already is">
+                  <label data-help-key="design:softness" className="field-hint knob-field-hint" title="Scales every band's own attack/release toward a heavily-smoothed ~800ms, on top of whatever each band's own timing already is">
                     Softness
                     <Knob
                       label="Design softness"
@@ -1309,7 +1309,7 @@ function DesignEditor({
                       formatValue={(v) => `${Math.round(v * 100)}%`}
                     />
                   </label>
-                  <label className="field-hint knob-field-hint" title="Pushes every band's own final envelope value further toward fully off/fully on, on top of each band's own sharpness">
+                  <label data-help-key="design:sharpness" className="field-hint knob-field-hint" title="Pushes every band's own final envelope value further toward fully off/fully on, on top of each band's own sharpness">
                     Sharpness
                     <Knob
                       label="Design sharpness"
@@ -1415,7 +1415,7 @@ function DesignEditor({
             <fieldset className="field design-kind-box gradient-settings-box">
               <legend>Settings</legend>
               <div className="knob-grid">
-                <label className="field-hint knob-field-hint">
+                <label data-help-key="gradient:style" className="field-hint knob-field-hint">
                   Style
                   <ChoiceKnob
                     label="Gradient style"
@@ -1426,6 +1426,7 @@ function DesignEditor({
                   />
                 </label>
                 <label
+                  data-help-key="gradient:orientation"
                   className="field-hint knob-field-hint"
                   title={
                     orientationMatters
@@ -1443,7 +1444,7 @@ function DesignEditor({
                     disabled={!orientationMatters || orientationModulated}
                   />
                 </label>
-                <label className="field-hint knob-field-hint">
+                <label data-help-key="gradient:rotation" className="field-hint knob-field-hint">
                   Rotation
                   <ChoiceKnob
                     label="Rotation mode"
@@ -1454,6 +1455,7 @@ function DesignEditor({
                   />
                 </label>
                 <label
+                  data-help-key="gradient:direction"
                   className="field-hint knob-field-hint"
                   title="Which way Rotation moves the colors. Orientation above sets their order."
                 >
@@ -1467,7 +1469,7 @@ function DesignEditor({
                     disabled={design.rotationMode === 'off' || directionModulated}
                   />
                 </label>
-                <label className="field-hint knob-field-hint" title="How often Rotation moves the colors when it is set to Timer">
+                <label data-help-key="gradient:every" className="field-hint knob-field-hint" title="How often Rotation moves the colors when it is set to Timer">
                   Every
                   <Knob
                     label="Rotate every"
@@ -1488,6 +1490,7 @@ function DesignEditor({
                   disabled={design.rotationMode !== 'beat'}
                 />
                 <label
+                  data-help-key="gradient:source"
                   className="field-hint knob-field-hint"
                   title="Fixed keeps the colors as set. Drivers gives each color its own driver: fixed, time or music"
                 >
@@ -1543,6 +1546,7 @@ function DesignEditor({
                       {title}
                     </legend>
                     <label
+                      data-help-key="gradient:driver"
                       className="field-hint knob-field-hint"
                       title="Fixed keeps the color of the wheel, Time fades it to a second color, Music moves it there with the sound"
                     >
@@ -1555,7 +1559,7 @@ function DesignEditor({
                         formatOption={(driver) => GRADIENT_DRIVER_LABELS[driver]}
                       />
                     </label>
-                    <label className="field-hint knob-field-hint" title="How long one fade takes. With Multicolor, one round through all colors">
+                    <label data-help-key="gradient:fade-duration" className="field-hint knob-field-hint" title="How long one fade takes. With Multicolor, one round through all colors">
                       Duration
                       <Knob
                         label={`${title} fade duration`}
@@ -1568,7 +1572,7 @@ function DesignEditor({
                         disabled={band.driver !== 'time'}
                       />
                     </label>
-                    <label className="field-hint knob-field-hint" title="Back fades to the wheel color again, Restart jumps to it. Multicolor always runs in a loop">
+                    <label data-help-key="gradient:fade-end" className="field-hint knob-field-hint" title="Back fades to the wheel color again, Restart jumps to it. Multicolor always runs in a loop">
                       At the end
                       <ChoiceKnob
                         label={`${title} at the end`}
@@ -1676,7 +1680,7 @@ function DesignEditor({
               </div>
               <div className="design-editor-knobs-row">
                 {fadeModulatableFields(design).map((f) => (
-                  <label key={f.target} className="field-hint knob-field-hint" title={f.title}>
+                  <label key={f.target} data-help-key={f.target} className="field-hint knob-field-hint" title={f.title}>
                     {f.label}
                     <Knob
                       label={`Fade ${f.label.toLowerCase()}`}
@@ -1753,7 +1757,7 @@ function DesignEditor({
               </div>
               <div className="design-editor-knobs-row">
                 {STROBE_MODULATABLE_FIELDS.map((f) => (
-                  <label key={f.target} className="field-hint knob-field-hint" title={f.title}>
+                  <label key={f.target} data-help-key={f.target} className="field-hint knob-field-hint" title={f.title}>
                     {f.label}
                     <Knob
                       label={`Strobe ${f.label.toLowerCase()}`}
@@ -1781,7 +1785,7 @@ function DesignEditor({
 
       {design.kind === 'wave' && (() => {
         const renderWaveKnob = (f: (typeof WAVE_MODULATABLE_FIELDS)[number]) => (
-          <label key={f.target} className="field-hint knob-field-hint" title={f.title}>
+          <label key={f.target} data-help-key={f.target} className="field-hint knob-field-hint" title={f.title}>
             {f.label}
             <Knob
               label={`Wave ${f.label.toLowerCase()}`}
@@ -1799,7 +1803,7 @@ function DesignEditor({
           const f = WAVE_MODULATABLE_FIELDS.find((field) => field.target === target)!
           const modulated = isKindFieldModulated(design, target)
           return (
-            <label className="field-hint knob-field-hint" title={modulated ? `A modulator is switching this. ${f.title}` : f.title}>
+            <label data-help-key={f.target} className="field-hint knob-field-hint" title={modulated ? `A modulator is switching this. ${f.title}` : f.title}>
               {f.label}
               <ChoiceKnob
                 label={`Wave ${f.label.toLowerCase()}`}
@@ -1882,7 +1886,7 @@ function DesignEditor({
                 <div className="knob-grid">
                   {renderWaveKnob(speedField)}
                   {renderWaveKnob(depthField)}
-                  <label className="field-hint knob-field-hint" title={WAVE_SMOOTHING_TITLE}>
+                  <label data-help-key="wave:smoothing" className="field-hint knob-field-hint" title={WAVE_SMOOTHING_TITLE}>
                     Smoothing
                     <Knob
                       label="Wave smoothing"
@@ -2121,7 +2125,7 @@ function ModulatorsBox({
               minConfidence={editingModulator.syncToBeatMinConfidence ?? 0}
               onMinConfidenceChange={(v) => updateModulator(editingModulator.id, { syncToBeatMinConfidence: v })}
             />
-            <label className="field-hint knob-field-hint">
+            <label data-help-key="modulator:rate" className="field-hint knob-field-hint">
               Rate
               <Knob
                 label="Modulator rate, Hz"
@@ -2135,6 +2139,7 @@ function ModulatorsBox({
               />
             </label>
             <label
+              data-help-key="modulator:offset-x"
               className="field-hint knob-field-hint"
               title="Moves the curve later (right) or earlier (left), as a share of one cycle. Two modulators at the same rate can take turns this way."
             >
@@ -2149,7 +2154,7 @@ function ModulatorsBox({
                 formatValue={formatSignedPercent}
               />
             </label>
-            <label className="field-hint knob-field-hint" title="How far the curve swings away from its middle">
+            <label data-help-key="modulator:depth" className="field-hint knob-field-hint" title="How far the curve swings away from its middle">
               Depth
               <Knob
                 label="Modulator depth"
@@ -2162,6 +2167,7 @@ function ModulatorsBox({
               />
             </label>
             <label
+              data-help-key="modulator:offset-y"
               className="field-hint knob-field-hint"
               title="Moves the whole curve down or up. At 0% it swings around the middle; whatever leaves the box is cut off at its edge."
             >
@@ -2177,7 +2183,7 @@ function ModulatorsBox({
               />
             </label>
             {editingModulator.shape === 'stutter' && (
-              <label className="field-hint knob-field-hint modulator-width-knob" title="How much of each cycle stays on. Low gives short flashes, high gives short dropouts.">
+              <label data-help-key="modulator:width" className="field-hint knob-field-hint modulator-width-knob" title="How much of each cycle stays on. Low gives short flashes, high gives short dropouts.">
                 Width
                 <Knob
                   label="Modulator width"
@@ -2191,7 +2197,7 @@ function ModulatorsBox({
               </label>
             )}
             {selectedModulationKinds && selectedModulationKinds.length > 1 && (
-              <label className="field-hint knob-field-hint modulator-applies-as" title="How this modulator's offset combines with the target's own current value">
+              <label data-help-key="modulator:applies-as" className="field-hint knob-field-hint modulator-applies-as" title="How this modulator's offset combines with the target's own current value">
                 Applies as
                 <select
                   name={`modulator-kind-${editingModulator.id}`}
@@ -2315,7 +2321,7 @@ function BandBox({
           </div>
           <div className="band-box-knobs">
             {getBandModulatableFields(band).map((f) => (
-              <label key={f.target} className="field-hint knob-field-hint" title={f.title}>
+              <label key={f.target} data-help-key={f.target} className="field-hint knob-field-hint" title={f.title}>
                 {f.label}
                 <Knob
                   label={`Band ${f.label.toLowerCase()}`}
@@ -2328,7 +2334,7 @@ function BandBox({
                 />
               </label>
             ))}
-            <label className="field-hint knob-field-hint" title="How quickly this band's own envelope rises toward a louder reading">
+            <label data-help-key="band:attack" className="field-hint knob-field-hint" title="How quickly this band's own envelope rises toward a louder reading">
               Attack
               <Knob
                 label="Band attack"
@@ -2340,7 +2346,7 @@ function BandBox({
                 formatValue={(v) => `${Math.round(v)}ms`}
               />
             </label>
-            <label className="field-hint knob-field-hint" title="How quickly this band's own envelope falls back toward quiet">
+            <label data-help-key="band:release" className="field-hint knob-field-hint" title="How quickly this band's own envelope falls back toward quiet">
               Release
               <Knob
                 label="Band release"
@@ -2369,6 +2375,7 @@ function BandBox({
           {colorEditor}
           <select
             name={`band-tween-mode-${band.id}`}
+            data-help-key="band:tween"
             value={band.tweenMode}
             onChange={(e) => onChange({ tweenMode: e.target.value as TweenMode })}
           >
@@ -2380,6 +2387,7 @@ function BandBox({
           </select>
           <select
             name={`band-trigger-mode-${band.id}`}
+            data-help-key="band:trigger"
             value={band.triggerMode}
             onChange={(e) => {
               const triggerMode = e.target.value as TriggerMode
@@ -2433,6 +2441,7 @@ function BeatSyncKnobs({
   return (
     <>
       <label
+        data-help-key="beat:sync"
         className="field-hint knob-field-hint"
         title="Follows the detected tempo: 1/1 moves on every beat, 1/2 on every 2nd, 1/4 on every 4th, 1/8 on every 8th"
       >
@@ -2447,6 +2456,7 @@ function BeatSyncKnobs({
         />
       </label>
       <label
+        data-help-key="beat:min-confidence"
         className="field-hint knob-field-hint"
         title="How confident the tempo detection has to be before beats count. 0% means any detected tempo counts"
       >
@@ -2682,7 +2692,7 @@ function PlaylistEditor({
                     onChange={(e) => onChange({ ...playlist, advance: { ...playlist.advance, beats: Number(e.target.value) } })}
                   />
                 </label>
-                <label className="field">
+                <label data-help-key="beat:min-confidence" className="field">
                   <span>Minimum confidence</span>
                   <Knob
                     label="Playlist minimum beat confidence"

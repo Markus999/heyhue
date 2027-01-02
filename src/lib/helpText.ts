@@ -26,10 +26,107 @@ export const HELP_TEXT: Record<string, string> = {
   'edit-heyhue-scene-brightness':
     'Scene brightness - it scales every rule\'s own resolved brightness, it doesn\'t replace it!',
   'band-source':
-    'Which spectrum this band reads ' +
-    'Full spectrum: no isolation' +
-    'Harmonic: isolates sustained tones (pads, bass lines)' +
-    'Percussive: isolates sharp transients (kicks, snares, plucks)',
+    'Which part of the sound this band listens to.\n\nFull spectrum: everything.\nHarmonic: only long tones such as pads, vocals or bass lines.\nPercussive: only short hits such as kicks, snares or plucks.',
+  'design:brightness':
+    "The main dimmer of this rack. It limits how bright the lights get, but doesn't change how strongly they react.\n\nGradient racks can't use it: the bridge only accepts colors for a gradient, no brightness.",
+  'design:sensitivity':
+    'How strongly the whole rack reacts to the sound. It multiplies the level of every band.\n\nTurn it up if the lights barely move, down if they are at full brightness all the time.',
+  'design:softness':
+    'Makes all bands of this rack calmer. It pulls the Attack and Release of every band towards 0.8 seconds.\n\n0% leaves each band as it is set.',
+  'design:sharpness':
+    'Pushes the lights towards fully on or fully off, with less in between. It comes on top of the Sharpness of each band.',
+  'gradient:style':
+    'How the light spreads the colors along its length.\n\nLinear: three colors blending into each other.\nMirrored: three colors, mirrored along the light.\nDiffuse: two to five colors blending softly.\nSegmented: two to five colors with hard edges.\nRandom: two to five colors, scattered.',
+  'gradient:orientation':
+    'The order of the colors along the light. Reversed starts at the other end, handy if a strip is mounted the other way round.\n\nGreyed out when it makes no difference, or while a modulator is switching it.',
+  'gradient:rotation':
+    'Lets the colors wander along the light, one place at a time.\n\nOff: every color stays in its place.\nTimer: a step at a fixed interval, set with Every.\nBeat sync: a step on the beat, set with Sync to beat.',
+  'gradient:direction':
+    'Which way Rotation moves the colors. Needs Rotation to be on.',
+  'gradient:every':
+    'The time between two steps when Rotation is set to Timer.\n\nThe bridge gets about five color changes per second, so very short times skip steps.',
+  'gradient:source':
+    'Where the colors come from.\n\nFixed: they stay as set on the color wheel.\nDrivers: each color gets its own driver box and can stay, fade over time or follow the music.',
+  'gradient:driver':
+    'What moves this color.\n\nFixed: nothing, it stays as set on the color wheel.\nTime: it fades to a second color and back, again and again.\nMusic: the louder its frequency band, the closer it gets to the second color. The band appears below.',
+  'gradient:fade-duration':
+    'How long one fade to the second color takes. Used by the Time driver.\n\nWith Multicolor it is the time for one round through all colors.',
+  'gradient:fade-end':
+    'What happens when the fade has reached the second color.\n\nBack: it fades back the same way.\nRestart: it jumps to the first color and starts again.\n\nMulticolor always runs in a loop.',
+  'beat:sync':
+    'Follows the detected tempo instead of a fixed time.\n\n1/1 acts on every beat, 1/2 on every second, 1/4 on every fourth and 1/8 on every eighth. So 1/8 is the slowest.',
+  'beat:min-confidence':
+    'How sure the tempo detection has to be before beats count. The current value is shown in the Beat box.\n\nHigher ignores doubtful beats in quiet or irregular parts. 0% accepts any detected tempo.',
+  'modulator:rate':
+    'How often the curve repeats per second. 0.25 Hz means one round every four seconds.\n\nNot used while the modulator follows the beat.',
+  'modulator:offset-x':
+    'Shifts the curve in time, as a share of one round.\n\nTwo modulators with the same Rate and different offsets take turns instead of moving together.',
+  'modulator:depth':
+    'How far the curve swings, so how strongly it moves its target. At 0% the modulator does nothing unless Offset Y is set.',
+  'modulator:offset-y':
+    'Moves the whole curve up or down. Use it to push a value mostly in one direction.\n\nWhatever leaves the box in the preview is cut off at its edge.',
+  'modulator:width':
+    'How much of each round stays on. Low gives short flashes, high gives short gaps.',
+  'modulator:applies-as':
+    'How the curve is combined with the value you set on the knob.\n\nScale current value: makes it larger and smaller in proportion.\nSwing (wraps around): moves it back and forth around the set value. Past the end it continues from the start, as an angle does.',
+  'band:sensitivity':
+    'How strongly this band reacts. It multiplies only the level of this band.\n\nHighs usually carry less energy than bass, so they often need more.',
+  'band:softness':
+    'A shortcut for Attack and Release: turning it sets both at once, from quick to slow.',
+  'band:sharpness':
+    'Pushes the level of this band towards fully on or fully off, so changes look harder.',
+  'band:autoRangeSeconds':
+    'Adapts to the music: the quietest and loudest levels of the last moments become 0% and 100%.\n\nGood for quiet songs or bands that never get loud. Longer times react more calmly. 0 turns it off.',
+  'band:onsetPeak':
+    'The level this band jumps to on a beat.',
+  'band:onsetFloor':
+    'The level this band falls back to between beats. Above 0% the lights never go fully dark.',
+  'band:onsetThreshold':
+    'How far the sound has to rise above its recent average to count as a beat.\n\nLower finds more beats, including weak ones. Higher reacts only to clear hits.',
+  'band:attack':
+    'How long the band takes to rise when the sound gets louder. 0 ms follows at once, higher values fade in.\n\nHas no effect with Tween out or No tween.',
+  'band:release':
+    'How long the band takes to fall when the sound gets quieter. Longer values leave a glow after each hit.\n\nHas no effect with Tween in or No tween.',
+  'band:tween':
+    'Which changes are smoothed.\n\nTween in: only the rise, using Attack.\nTween out: only the fall, using Release.\nTween in & out: both.\nNo tween: neither, the lights jump.',
+  'band:trigger':
+    'How the band turns sound into movement.\n\nContinuous: follows the loudness all the time.\nOn beat: jumps to Peak on each detected hit and falls back to Floor.',
+  'fade:startBrightness':
+    'Brightness of the start color. The same color on both ends with 0% here fades it in from black.',
+  'fade:endBrightness':
+    'Brightness of the end color. At 0% the light fades out.',
+  'fade:durationMs':
+    'How long one fade takes. With Reverse on, the way back takes just as long.\n\nWith Multicolor it is the time for one round through all colors.',
+  'strobe:frequencyHz':
+    'Flashes per second while a burst is running.\n\nFast flashing can trigger seizures in people with photosensitive epilepsy. Please be careful with guests.',
+  'strobe:burstMs':
+    'How long the lights flash before the pause starts.',
+  'strobe:cooldownMs':
+    'How long the lights stay off between two bursts. Keep it clearly longer than the burst.',
+  'wave:source':
+    'What travels through the room.\n\nPulse: a steady wave with its own Shape and Rate.\nBand: the live level of a frequency band, which you set up below.',
+  'wave:waveForm':
+    'Linear: a straight front moving in the direction of Angle.\nRadial: a ring spreading from a point you click in the preview.',
+  'wave:shape':
+    'The curve a Pulse wave sends through the room, from soft rolling to hard on and off.',
+  'wave:invert':
+    'On: the lights are bright at rest and get dark as the wave passes.',
+  'wave:rateHz':
+    'How often a new pulse starts per second. How fast it then travels is set with Speed.',
+  'wave:angleDeg':
+    'The direction a Linear wave travels in. 180° more turns it around.',
+  'wave:speed':
+    'How fast the wave travels. At 1× it takes about two seconds straight across the room.\n\nLower speeds make the delay between lights easier to see.',
+  'wave:dutyCycle':
+    'How much of each wave is lit. Lower gives a narrow front with a wide dark gap behind it.',
+  'wave:decay':
+    'How much the wave fades on its way through the room. At 0% it arrives as strong as it started.',
+  'wave:depth':
+    'How far the brightness swings. At 0% the lights stay at a steady middle level, at 100% they use the full range.',
+  'wave:gridSteps':
+    'How many cells the room is divided into along each side. Lights in the same cell act together.\n\nHigher looks smoother but takes more computing power, lower moves in visible steps.',
+  'wave:smoothing':
+    'How long changes of Angle, Speed, Depth, Wave width, Echo decay or the origin take to glide to their new value.\n\nIt also softens modulators on those knobs. Rate and Resolution always change at once.',
   'room-background-mode':
     "Default is today's soft room-color wash, from whatever's actually lit (works regardless of Light " +
     'DJ). The other 6 mirror Huephoria\'s own live visualizations straight onto every room with a real ' +
