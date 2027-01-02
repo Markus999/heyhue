@@ -1501,6 +1501,23 @@ li:last-child {
   width: 420px;
 }
 
+.gradient-driver-box {
+  width: 170px;
+  align-items: center;
+}
+
+.gradient-driver-box .design-editor-color-col {
+  width: 100%;
+}
+
+.gradient-driver-dot {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.4em;
+  border-radius: 50%;
+}
+
 .wave-settings-top,
 .knob-grid {
   display: grid;

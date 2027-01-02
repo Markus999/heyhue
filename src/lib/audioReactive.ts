@@ -266,20 +266,73 @@ export function gradientUsesMusic(design: GradientLightDesign): boolean {
   return design.bandReactive && design.bands.some((band) => band.driver === 'music')
 }
 
-export function gradientBandDefaults(count: number): GradientBand[] {
-  const minHz = 20
-  const maxHz = 16000
-  return Array.from({ length: count }, (_, i) => {
-    const lo = minHz * Math.pow(maxHz / minHz, i / count)
-    const hi = minHz * Math.pow(maxHz / minHz, (i + 1) / count)
-    return { ...GRADIENT_BAND_DEFAULTS, ...createDefaultBand(), freqLo: Math.round(lo), freqHi: Math.round(hi), label: `Band ${i + 1}` }
-  })
+const GRADIENT_MIN_HZ = 20
+const GRADIENT_MAX_HZ = 16000
+const GRADIENT_MIN_GAP_RATIO = 1.5
+
+type FreqRange = Pick<FrequencyBand, 'freqLo' | 'freqHi'>
+
+function evenFreqRange(index: number, count: number): FreqRange {
+  const at = (i: number) => Math.round(GRADIENT_MIN_HZ * Math.pow(GRADIENT_MAX_HZ / GRADIENT_MIN_HZ, i / count))
+  return { freqLo: at(index), freqHi: at(index + 1) }
 }
 
-export function syncGradientBands(bands: GradientBand[], targetCount: number): GradientBand[] {
-  if (bands.length === targetCount) return bands
-  if (bands.length > targetCount) return bands.slice(0, targetCount)
-  return [...bands, ...gradientBandDefaults(targetCount).slice(bands.length)]
+function widestFreqRange(ranges: FreqRange[]): FreqRange {
+  return ranges.reduce((best, r) => (r.freqHi / r.freqLo > best.freqHi / best.freqLo ? r : best))
+}
+
+function freeFreqRange(taken: FreqRange[]): FreqRange {
+  const gaps: FreqRange[] = []
+  let from = GRADIENT_MIN_HZ
+  for (const { freqLo, freqHi } of [...taken].sort((a, b) => a.freqLo - b.freqLo)) {
+    if (freqLo > from) gaps.push({ freqLo: from, freqHi: freqLo })
+    from = Math.max(from, freqHi)
+  }
+  if (from < GRADIENT_MAX_HZ) gaps.push({ freqLo: from, freqHi: GRADIENT_MAX_HZ })
+  const gap = gaps.length > 0 ? widestFreqRange(gaps) : null
+  if (gap && gap.freqHi / gap.freqLo >= GRADIENT_MIN_GAP_RATIO) return gap
+  const { freqLo, freqHi } = widestFreqRange(taken)
+  return { freqLo: Math.round(Math.sqrt(freqLo * freqHi)), freqHi }
+}
+
+function spreadMusicBands(before: GradientBand[], after: GradientBand[]): GradientBand[] {
+  const musicBefore = before.filter((b) => b.driver === 'music')
+  const untouched =
+    musicBefore.length > 0 &&
+    musicBefore.every((b, i) => {
+      const even = evenFreqRange(i, musicBefore.length)
+      return b.freqLo === even.freqLo && b.freqHi === even.freqHi
+    })
+  if (!untouched) return after
+  const count = after.filter((b) => b.driver === 'music').length
+  let index = 0
+  return after.map((b) => (b.driver === 'music' ? { ...b, ...evenFreqRange(index++, count) } : b))
+}
+
+export function gradientBandDefaults(count: number): GradientBand[] {
+  return Array.from({ length: count }, (_, i) => ({ ...GRADIENT_BAND_DEFAULTS, ...createDefaultBand(), ...evenFreqRange(i, count) }))
+}
+
+export function syncGradientBands(bands: GradientBand[], targetCount: number, removedIndex?: number): GradientBand[] {
+  if (bands.length === 0) return gradientBandDefaults(targetCount)
+  const next = bands.filter((_, i) => i !== removedIndex).slice(0, targetCount)
+  if (next.length === bands.length && next.length === targetCount) return bands
+  while (next.length < targetCount) {
+    const music = next.filter((b) => b.driver === 'music')
+    next.push({ ...GRADIENT_BAND_DEFAULTS, ...createDefaultBand(), ...(music.length > 0 ? freeFreqRange(music) : evenFreqRange(0, 1)) })
+  }
+  return spreadMusicBands(bands, next)
+}
+
+export function withGradientDriver(bands: GradientBand[], bandId: string, patch: Pick<GradientBand, 'driver' | 'colorSource'>): GradientBand[] {
+  return spreadMusicBands(
+    bands,
+    bands.map((b) => (b.id === bandId ? { ...b, ...patch } : b)),
+  )
+}
+
+export function gradientDriverLabel(index: number): string {
+  return `Driver ${index + 1}`
 }
 
 export type LightDesign = AudioLightDesign | StaticLightDesign | FadeLightDesign | StrobeLightDesign | WaveLightDesign | GradientLightDesign

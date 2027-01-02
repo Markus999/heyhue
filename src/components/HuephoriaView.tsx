@@ -43,7 +43,9 @@ import {
   type PlaylistStep,
   type TriggerMode,
   type TweenMode,
+  gradientDriverLabel,
   gradientUsesMusic,
+  withGradientDriver,
   type GradientBand,
   type GradientDriver,
 } from '../lib/audioReactive'
@@ -92,7 +94,7 @@ const GRADIENT_ROTATION_MODE_LABELS: Record<GradientRotationMode, string> = {
   beat: 'Beat sync',
 }
 
-const GRADIENT_COLOR_SOURCES = ['fixed', 'per-color'] as const
+const GRADIENT_COLOR_SOURCES = ['fixed', 'drivers'] as const
 
 const GRADIENT_DRIVERS: readonly GradientDriver[] = ['fixed', 'time', 'music']
 
@@ -1084,7 +1086,8 @@ function DesignEditor({
       driver === 'music' && band.colorSource.kind === 'multi'
         ? { kind: 'fixed', color: band.colorSource.colors[0] ?? { r: 255, g: 255, b: 255 } }
         : band.colorSource
-    updateBand(band.id, { driver, colorSource })
+    if (design.kind !== 'gradient') return
+    onChange({ ...design, bands: withGradientDriver(design.bands, band.id, { driver, colorSource }) })
   }
   const toggleGradientBandReactive = (next: boolean) => {
     if (design.kind !== 'gradient') return
@@ -1200,7 +1203,7 @@ function DesignEditor({
       const band = design.bands.find((b) => b.id === bandId)
       if (band && band.colorSource.kind === 'fixed') {
         return {
-          label: `${band.label} color`,
+          label: `${design.kind === 'gradient' ? gradientDriverLabel(design.bands.findIndex((b) => b.id === bandId)) : band.label} color`,
           color: band.colorSource.color,
           onChange: (color) => updateBand(bandId, { colorSource: { kind: 'fixed', color } }),
         }
@@ -1404,199 +1407,204 @@ function DesignEditor({
             Works with lights set to "Via REST gradient" in the area's light list on the Entertainment tab. Other lights
             are greyed out under Channels.
           </p>
-          <fieldset className="field design-kind-box gradient-settings-box">
-            <legend>Settings</legend>
-            <div className="knob-grid">
-              <label className="field-hint knob-field-hint">
-                Style
-                <ChoiceKnob
-                  label="Gradient style"
-                  options={GRADIENT_STYLE_KEYS}
-                  value={design.style}
-                  onChange={changeGradientStyle}
-                  formatOption={(style) => GRADIENT_STYLES[style].label}
-                />
-              </label>
-              <label
-                className="field-hint knob-field-hint"
-                title={
-                  orientationMatters
-                    ? 'Order of the colors along the light'
-                    : 'With two colors and Rotation on, both orders look the same'
-                }
-              >
-                Orientation
-                <ChoiceKnob
-                  label="Orientation"
-                  options={GRADIENT_ORIENTATIONS}
-                  value={design.reversed ? 'reversed' : 'normal'}
-                  onChange={(orientation) => onChange({ ...design, reversed: orientation === 'reversed' })}
-                  formatOption={(orientation) => (orientation === 'reversed' ? 'Reversed' : 'Normal')}
-                  disabled={!orientationMatters}
-                />
-              </label>
-              <label className="field-hint knob-field-hint">
-                Rotation
-                <ChoiceKnob
-                  label="Rotation mode"
-                  options={GRADIENT_ROTATION_MODES}
-                  value={design.rotationMode}
-                  onChange={(rotationMode) => onChange({ ...design, rotationMode })}
-                  formatOption={(mode) => GRADIENT_ROTATION_MODE_LABELS[mode]}
-                />
-              </label>
-              <label
-                className="field-hint knob-field-hint"
-                title="Which way Rotation moves the colors. Orientation above sets their order."
-              >
-                Direction
-                <ChoiceKnob
-                  label="Rotation direction"
-                  options={GRADIENT_ROTATION_DIRECTIONS}
-                  value={design.rotationDirection}
-                  onChange={(rotationDirection) => onChange({ ...design, rotationDirection })}
-                  formatOption={(dir) => GRADIENT_ROTATION_DIRECTION_LABELS[dir]}
-                  disabled={design.rotationMode === 'off'}
-                />
-              </label>
-              <label className="field-hint knob-field-hint" title="How often Rotation moves the colors when it is set to Timer">
-                Every
-                <Knob
-                  label="Rotate every"
-                  min={100}
-                  max={5000}
-                  step={100}
-                  value={design.rotationEveryMs}
-                  onChange={(v) => onChange({ ...design, rotationEveryMs: v })}
-                  formatValue={(v) => `${Math.round(v)}ms`}
-                  disabled={design.rotationMode !== 'timer'}
-                />
-              </label>
-              <BeatSyncKnobs
-                everyBeats={design.rotationEveryBeats}
-                onEveryBeatsChange={(v) => v !== 'off' && onChange({ ...design, rotationEveryBeats: v })}
-                minConfidence={design.rotationMinConfidence}
-                onMinConfidenceChange={(v) => onChange({ ...design, rotationMinConfidence: v })}
-                disabled={design.rotationMode !== 'beat'}
-              />
-              <label
-                className="field-hint knob-field-hint"
-                title="Fixed keeps the colors as set. Per color gives each one its own driver: fixed, time or music"
-              >
-                Source
-                <ChoiceKnob
-                  label="Color source"
-                  options={GRADIENT_COLOR_SOURCES}
-                  value={design.bandReactive ? 'per-color' : 'fixed'}
-                  onChange={(source) => toggleGradientBandReactive(source === 'per-color')}
-                  formatOption={(source) => (source === 'per-color' ? 'Per color' : 'Fixed')}
-                />
-              </label>
-            </div>
-            <p className="field-hint">
-              Rotation moves the colors along the light, either at a fixed interval or in time with the beat.
-            </p>
-            <div className="field">
-              <span>Colors</span>
-              <p className="field-hint">
-                {GRADIENT_STYLES[design.style].minColors === GRADIENT_STYLES[design.style].maxColors
-                  ? `${GRADIENT_STYLES[design.style].label} is always exactly ${GRADIENT_STYLES[design.style].minColors} colors -- no add/remove here.`
-                  : `${GRADIENT_STYLES[design.style].minColors}-${GRADIENT_STYLES[design.style].maxColors} colors for this style.`}
-              </p>
-              <GradientWheelPicker
-                colors={design.colors}
-                minColors={GRADIENT_STYLES[design.style].minColors}
-                maxColors={GRADIENT_STYLES[design.style].maxColors}
-                onChange={(colors, removedIndex) =>
-                  onChange({
-                    ...design,
-                    colors,
-                    bands: syncGradientBands(
-                      design.bands.filter((_, i) => i !== removedIndex),
-                      colors.length,
-                    ),
-                  })
-                }
-              />
-            </div>
-          </fieldset>
-          {design.bandReactive && (
-            <fieldset className="field">
-              <legend>Colors</legend>
-              <p className="field-hint">
-                Each color starts as set on the color wheel. Time fades it to a second color, Music moves it there with the
-                sound. Rotation moves only the colors of the wheel.
-              </p>
-              {design.bands.map((band, i) => {
-                const colorEditor = (
-                  <ColorSourceEditor
-                    colorSource={band.colorSource}
-                    onChange={(colorSource) => updateBand(band.id, { colorSource })}
-                    scenes={scenes}
-                    scenesById={scenesById}
-                    fieldKey={`band:${band.id}`}
-                    setOpenColorField={setOpenColorField}
-                    idPrefix={`band-${band.id}`}
-                    allowMulti={band.driver === 'time'}
+          <div className="design-kind-row">
+            <fieldset className="field design-kind-box gradient-settings-box">
+              <legend>Settings</legend>
+              <div className="knob-grid">
+                <label className="field-hint knob-field-hint">
+                  Style
+                  <ChoiceKnob
+                    label="Gradient style"
+                    options={GRADIENT_STYLE_KEYS}
+                    value={design.style}
+                    onChange={changeGradientStyle}
+                    formatOption={(style) => GRADIENT_STYLES[style].label}
                   />
-                )
+                </label>
+                <label
+                  className="field-hint knob-field-hint"
+                  title={
+                    orientationMatters
+                      ? 'Order of the colors along the light'
+                      : 'With two colors and Rotation on, both orders look the same'
+                  }
+                >
+                  Orientation
+                  <ChoiceKnob
+                    label="Orientation"
+                    options={GRADIENT_ORIENTATIONS}
+                    value={design.reversed ? 'reversed' : 'normal'}
+                    onChange={(orientation) => onChange({ ...design, reversed: orientation === 'reversed' })}
+                    formatOption={(orientation) => (orientation === 'reversed' ? 'Reversed' : 'Normal')}
+                    disabled={!orientationMatters}
+                  />
+                </label>
+                <label className="field-hint knob-field-hint">
+                  Rotation
+                  <ChoiceKnob
+                    label="Rotation mode"
+                    options={GRADIENT_ROTATION_MODES}
+                    value={design.rotationMode}
+                    onChange={(rotationMode) => onChange({ ...design, rotationMode })}
+                    formatOption={(mode) => GRADIENT_ROTATION_MODE_LABELS[mode]}
+                  />
+                </label>
+                <label
+                  className="field-hint knob-field-hint"
+                  title="Which way Rotation moves the colors. Orientation above sets their order."
+                >
+                  Direction
+                  <ChoiceKnob
+                    label="Rotation direction"
+                    options={GRADIENT_ROTATION_DIRECTIONS}
+                    value={design.rotationDirection}
+                    onChange={(rotationDirection) => onChange({ ...design, rotationDirection })}
+                    formatOption={(dir) => GRADIENT_ROTATION_DIRECTION_LABELS[dir]}
+                    disabled={design.rotationMode === 'off'}
+                  />
+                </label>
+                <label className="field-hint knob-field-hint" title="How often Rotation moves the colors when it is set to Timer">
+                  Every
+                  <Knob
+                    label="Rotate every"
+                    min={100}
+                    max={5000}
+                    step={100}
+                    value={design.rotationEveryMs}
+                    onChange={(v) => onChange({ ...design, rotationEveryMs: v })}
+                    formatValue={(v) => `${Math.round(v)}ms`}
+                    disabled={design.rotationMode !== 'timer'}
+                  />
+                </label>
+                <BeatSyncKnobs
+                  everyBeats={design.rotationEveryBeats}
+                  onEveryBeatsChange={(v) => v !== 'off' && onChange({ ...design, rotationEveryBeats: v })}
+                  minConfidence={design.rotationMinConfidence}
+                  onMinConfidenceChange={(v) => onChange({ ...design, rotationMinConfidence: v })}
+                  disabled={design.rotationMode !== 'beat'}
+                />
+                <label
+                  className="field-hint knob-field-hint"
+                  title="Fixed keeps the colors as set. Drivers gives each color its own driver: fixed, time or music"
+                >
+                  Source
+                  <ChoiceKnob
+                    label="Color source"
+                    options={GRADIENT_COLOR_SOURCES}
+                    value={design.bandReactive ? 'drivers' : 'fixed'}
+                    onChange={(source) => toggleGradientBandReactive(source === 'drivers')}
+                    formatOption={(source) => (source === 'drivers' ? 'Drivers' : 'Fixed')}
+                  />
+                </label>
+              </div>
+              <p className="field-hint">
+                Rotation moves the colors along the light, either at a fixed interval or in time with the beat.
+              </p>
+              <div className="field">
+                <span>Colors</span>
+                <p className="field-hint">
+                  {GRADIENT_STYLES[design.style].minColors === GRADIENT_STYLES[design.style].maxColors
+                    ? `${GRADIENT_STYLES[design.style].label} is always exactly ${GRADIENT_STYLES[design.style].minColors} colors -- no add/remove here.`
+                    : `${GRADIENT_STYLES[design.style].minColors}-${GRADIENT_STYLES[design.style].maxColors} colors for this style.`}
+                </p>
+                <GradientWheelPicker
+                  colors={design.colors}
+                  minColors={GRADIENT_STYLES[design.style].minColors}
+                  maxColors={GRADIENT_STYLES[design.style].maxColors}
+                  onChange={(colors, removedIndex) =>
+                    onChange({
+                      ...design,
+                      colors,
+                      bands: syncGradientBands(design.bands, colors.length, removedIndex),
+                    })
+                  }
+                />
+              </div>
+            </fieldset>
+            {design.bandReactive &&
+              design.bands.map((band, i) => {
+                const title = gradientDriverLabel(i)
+                const color = design.colors[i]
                 return (
-                  <fieldset key={band.id} className="field">
-                    <legend>Color {i + 1}</legend>
-                    <div className="band-box-knobs">
-                      <label className="field-hint knob-field-hint" title="What moves this color: nothing, time or the music">
-                        Driver
-                        <ChoiceKnob
-                          label={`Color ${i + 1} driver`}
-                          options={GRADIENT_DRIVERS}
-                          value={band.driver}
-                          onChange={(driver) => changeGradientDriver(band, driver)}
-                          formatOption={(driver) => GRADIENT_DRIVER_LABELS[driver]}
-                        />
-                      </label>
-                      {band.driver === 'time' && (
-                        <>
-                          <label className="field-hint knob-field-hint" title="How long one fade takes. With Multicolor, one round through all colors">
-                            Duration
-                            <Knob
-                              label={`Color ${i + 1} fade duration`}
-                              min={0.5}
-                              max={30}
-                              step={0.5}
-                              value={band.fadeMs / 1000}
-                              onChange={(v) => updateBand(band.id, { fadeMs: Math.round(v * 1000) })}
-                              formatValue={(v) => `${v.toFixed(1)}s`}
-                            />
-                          </label>
-                          <label className="field-hint knob-field-hint" title="Back fades to the wheel color again, Restart jumps to it. Multicolor always runs in a loop">
-                            At the end
-                            <ChoiceKnob
-                              label={`Color ${i + 1} at the end`}
-                              options={GRADIENT_FADE_ENDS}
-                              value={band.fadeBack ? 'back' : 'restart'}
-                              onChange={(end) => updateBand(band.id, { fadeBack: end === 'back' })}
-                              formatOption={(end) => (end === 'back' ? 'Back' : 'Restart')}
-                              disabled={band.colorSource.kind === 'multi'}
-                            />
-                          </label>
-                          <div className="design-editor-color-col">
-                            <span className="field-hint">Fades to</span>
-                            {colorEditor}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                    {band.driver === 'music' && (
-                      <BandBox
-                        band={band}
-                        siblingBands={design.bands.filter((b) => b.id !== band.id && b.driver === 'music')}
-                        onChange={(patch) => updateBand(band.id, patch)}
-                        colorEditor={colorEditor}
+                  <fieldset key={band.id} className="field design-kind-box gradient-driver-box">
+                    <legend>
+                      {color && <span className="gradient-driver-dot" style={{ background: rgbToCss([color.r, color.g, color.b]) }} />}
+                      {title}
+                    </legend>
+                    <label
+                      className="field-hint knob-field-hint"
+                      title="Fixed keeps the color of the wheel, Time fades it to a second color, Music moves it there with the sound"
+                    >
+                      Driver
+                      <ChoiceKnob
+                        label={title}
+                        options={GRADIENT_DRIVERS}
+                        value={band.driver}
+                        onChange={(driver) => changeGradientDriver(band, driver)}
+                        formatOption={(driver) => GRADIENT_DRIVER_LABELS[driver]}
                       />
+                    </label>
+                    {band.driver === 'time' && (
+                      <>
+                        <label className="field-hint knob-field-hint" title="How long one fade takes. With Multicolor, one round through all colors">
+                          Duration
+                          <Knob
+                            label={`${title} fade duration`}
+                            min={0.5}
+                            max={30}
+                            step={0.5}
+                            value={band.fadeMs / 1000}
+                            onChange={(v) => updateBand(band.id, { fadeMs: Math.round(v * 1000) })}
+                            formatValue={(v) => `${v.toFixed(1)}s`}
+                          />
+                        </label>
+                        <label className="field-hint knob-field-hint" title="Back fades to the wheel color again, Restart jumps to it. Multicolor always runs in a loop">
+                          At the end
+                          <ChoiceKnob
+                            label={`${title} at the end`}
+                            options={GRADIENT_FADE_ENDS}
+                            value={band.fadeBack ? 'back' : 'restart'}
+                            onChange={(end) => updateBand(band.id, { fadeBack: end === 'back' })}
+                            formatOption={(end) => (end === 'back' ? 'Back' : 'Restart')}
+                            disabled={band.colorSource.kind === 'multi'}
+                          />
+                        </label>
+                      </>
+                    )}
+                    {band.driver !== 'fixed' && (
+                      <div className="design-editor-color-col">
+                        <span className="field-hint">{band.driver === 'time' ? 'Fades to' : 'Moves to'}</span>
+                        <ColorSourceEditor
+                          colorSource={band.colorSource}
+                          onChange={(colorSource) => updateBand(band.id, { colorSource })}
+                          scenes={scenes}
+                          scenesById={scenesById}
+                          fieldKey={`band:${band.id}`}
+                          setOpenColorField={setOpenColorField}
+                          idPrefix={`band-${band.id}`}
+                          allowMulti={band.driver === 'time'}
+                        />
+                      </div>
                     )}
                   </fieldset>
                 )
               })}
+          </div>
+          {gradientUsesMusic(design) && (
+            <fieldset className="field">
+              <legend>Bands</legend>
+              {design.bands.map(
+                (band, i) =>
+                  band.driver === 'music' && (
+                    <BandBox
+                      key={band.id}
+                      title={gradientDriverLabel(i)}
+                      band={band}
+                      siblingBands={design.bands.filter((b) => b.id !== band.id && b.driver === 'music')}
+                      onChange={(patch) => updateBand(band.id, patch)}
+                    />
+                  ),
+              )}
             </fieldset>
           )}
         </fieldset>
@@ -2256,12 +2264,14 @@ function waveModulatorTargetOptions(design: WaveLightDesign) {
 }
 
 function BandBox({
+  title,
   band,
   siblingBands,
   onChange,
   onRemove,
   colorEditor,
 }: {
+  title?: string
   band: FrequencyBand
   siblingBands: FrequencyBand[]
   onChange: (patch: Partial<FrequencyBand>) => void
@@ -2272,16 +2282,18 @@ function BandBox({
     <div className="band-box">
       <div className="band-box-main">
         <fieldset className="field band-box-settings">
-        <legend>Settings</legend>
+        <legend>{title ?? 'Settings'}</legend>
         <div className="band-box-col-primary">
-          <input
-            type="text"
-            name={`band-label-${band.id}`}
-            className="band-box-name"
-            value={band.label}
-            onChange={(e) => onChange({ label: e.target.value })}
-            aria-label="Band label"
-          />
+          {title === undefined && (
+            <input
+              type="text"
+              name={`band-label-${band.id}`}
+              className="band-box-name"
+              value={band.label}
+              onChange={(e) => onChange({ label: e.target.value })}
+              aria-label="Band label"
+            />
+          )}
           <div className="band-box-analyzer">
             <BandRangeEditor
               band={band}

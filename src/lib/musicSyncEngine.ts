@@ -35,6 +35,7 @@ import {
   type WaveLightDesign,
   isWaveFieldModulated,
   waveUsesBand,
+  gradientDriverLabel,
   gradientUsesMusic,
 } from './audioReactive'
 import { getBridgeScenes, setLightGradient, type BridgeSource } from './bridgeSource'
@@ -1023,12 +1024,12 @@ class MusicSyncEngine {
           bandEnvelopeUpdates.push({ designId: design.id, bandId: design.band.id, label, pure: measured.raw, modified: signal })
         }
         if (design.kind === 'gradient' && design.bandReactive) {
-          for (const band of design.bands) {
+          for (const [index, band] of design.bands.entries()) {
             if (band.driver !== 'music') continue
             const measured = this.stepBand(design.id, band, { sensitivity: 1, softness: 0 }, spectrum, now, elapsedMs)
             const level = applySharpness(measured.envelope, measured.band.sharpness)
             this.gradientBandLevels.set(`${design.id}:${band.id}`, level)
-            bandEnvelopeUpdates.push({ designId: design.id, bandId: band.id, label: band.label, pure: measured.raw, modified: level })
+            bandEnvelopeUpdates.push({ designId: design.id, bandId: band.id, label: gradientDriverLabel(index), pure: measured.raw, modified: level })
           }
         }
         if (design.kind !== 'audio') continue
