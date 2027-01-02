@@ -248,6 +248,7 @@ export interface GradientLightDesign extends LightDesignCommon {
   rotationEveryMs: number
   rotationEveryBeats: BeatInterval
   rotationMinConfidence: number
+  kindModulators: Modulator[]
   bandReactive: boolean
   bands: GradientBand[]
 }
@@ -558,6 +559,47 @@ export const WAVE_MODULATABLE_FIELDS: ModulatableField<WaveLightDesign>[] = [
   ...WAVE_GEOMETRY_FIELDS,
   ...WAVE_CHOICE_FIELDS,
 ]
+
+export const GRADIENT_MODULATABLE_FIELDS: ModulatableField<GradientLightDesign>[] = [
+  {
+    target: 'gradient:orientation',
+    label: 'Orientation',
+    min: 0,
+    max: 1,
+    step: 1,
+    optionLabels: ['Normal', 'Reversed'],
+    formatValue: (v) => (v === 1 ? 'Reversed' : 'Normal'),
+    get: (d) => (d.reversed ? 1 : 0),
+    set: (d, v) => ({ ...d, reversed: v === 1 }),
+  },
+  {
+    target: 'gradient:direction',
+    label: 'Direction',
+    min: 0,
+    max: 1,
+    step: 1,
+    optionLabels: ['Forward', 'Backward'],
+    formatValue: (v) => (v === 1 ? 'Backward' : 'Forward'),
+    get: (d) => (d.rotationDirection === 'backward' ? 1 : 0),
+    set: (d, v) => ({ ...d, rotationDirection: v === 1 ? 'backward' : 'forward' }),
+  },
+  {
+    target: 'gradient:every',
+    label: 'Every',
+    min: 100,
+    max: 5000,
+    step: 100,
+    formatValue: (v) => `${Math.round(v)}ms`,
+    get: (d) => d.rotationEveryMs,
+    set: (d, v) => ({ ...d, rotationEveryMs: Math.max(100, v) }),
+  },
+]
+
+export function gradientFieldRequires(target: string, design: Pick<GradientLightDesign, 'rotationMode'>): string | null {
+  if (target === 'gradient:direction' && design.rotationMode === 'off') return 'Rotation only'
+  if (target === 'gradient:every' && design.rotationMode !== 'timer') return 'Timer only'
+  return null
+}
 
 export function softnessFromBand(band: FrequencyBand): number {
   return Math.max(0, Math.min(1, (band.releaseMs - 100) / 800))
@@ -933,6 +975,7 @@ export function createEmptyDesign(kind: LightDesignKind, name: string): LightDes
       rotationEveryMs: 1000,
       rotationEveryBeats: 1,
       rotationMinConfidence: 0.5,
+      kindModulators: [],
       bandReactive: false,
       bands: gradientBandDefaults(2),
     }
@@ -1034,6 +1077,7 @@ export function resolveDesignForChannels(
       rotationEveryMs: d.rotationEveryMs ?? 1000,
       rotationEveryBeats: d.rotationEveryBeats ?? 1,
       rotationMinConfidence: d.rotationMinConfidence ?? 0.5,
+      kindModulators: d.kindModulators ?? [],
       bandReactive: d.bandReactive ?? false,
       bands: syncGradientBands(
         (d.bands ?? []).map((band) => ({ ...GRADIENT_BAND_DEFAULTS, ...band, ...normalizeBand(band) })),
@@ -1202,17 +1246,17 @@ export function easeWaveGeometry<T extends WaveGeometry>(prev: WaveGeometry, tar
   }
 }
 
-export function isWaveFieldModulated(design: Pick<WaveLightDesign, 'kindModulators'>, target: string): boolean {
+export function isKindFieldModulated(design: { kindModulators: Modulator[] }, target: string): boolean {
   return design.kindModulators.some((m) => m.enabled !== false && m.target === target)
 }
 
 export function waveUsesBand(design: Pick<WaveLightDesign, 'source' | 'kindModulators'>): boolean {
-  return design.source === 'band' || isWaveFieldModulated(design, 'wave:source')
+  return design.source === 'band' || isKindFieldModulated(design, 'wave:source')
 }
 
 export function waveFieldRequires(target: string, design: Pick<WaveLightDesign, 'waveForm' | 'source' | 'kindModulators'>): string | null {
-  if (target === 'wave:angleDeg' && design.waveForm === 'radial' && !isWaveFieldModulated(design, 'wave:waveForm')) return 'Linear only'
-  if ((target === 'wave:rateHz' || target === 'wave:shape') && design.source === 'band' && !isWaveFieldModulated(design, 'wave:source'))
+  if (target === 'wave:angleDeg' && design.waveForm === 'radial' && !isKindFieldModulated(design, 'wave:waveForm')) return 'Linear only'
+  if ((target === 'wave:rateHz' || target === 'wave:shape') && design.source === 'band' && !isKindFieldModulated(design, 'wave:source'))
     return 'Pulse only'
   return null
 }

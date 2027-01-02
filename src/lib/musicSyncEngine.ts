@@ -18,6 +18,7 @@ import {
   shapeWaveSignal,
   STROBE_MODULATABLE_FIELDS,
   waveDelayMs,
+  GRADIENT_MODULATABLE_FIELDS,
   WAVE_MODULATABLE_FIELDS,
   type AudioLightDesign,
   type ChannelMapping,
@@ -33,7 +34,7 @@ import {
   type WaveGeometry,
   type GradientLightDesign,
   type WaveLightDesign,
-  isWaveFieldModulated,
+  isKindFieldModulated,
   waveUsesBand,
   gradientDriverLabel,
   gradientUsesMusic,
@@ -327,7 +328,7 @@ class MusicSyncEngine {
   private releasedForGeneration: string | null = null
   private lastGradientDesignPushTime = 0
   private gradientPushDebug = new Map<string, GradientPushDebug>()
-  private gradientRotationStep = new Map<string, number>()
+  private gradientRotation = new Map<string, { step: number; at: number }>()
   private gradientBandLevels = new Map<string, number>()
   private gradientSendQueue: Promise<void> = Promise.resolve()
   private gradientPendingSends = new Map<string, { points: { color: { xy: { x: number; y: number } } }[]; mode: string }>()
@@ -1020,7 +1021,7 @@ class MusicSyncEngine {
           const measured = this.stepBand(design.id, design.band, { sensitivity: 1, softness: 0 }, spectrum, now, elapsedMs)
           const signal = applySharpness(measured.envelope, measured.band.sharpness)
           this.pushWaveHistory(`${design.id}:${design.band.id}`, now, signal)
-          const label = isWaveFieldModulated(design, 'wave:source') ? design.band.label : design.name
+          const label = isKindFieldModulated(design, 'wave:source') ? design.band.label : design.name
           bandEnvelopeUpdates.push({ designId: design.id, bandId: design.band.id, label, pure: measured.raw, modified: signal })
         }
         if (design.kind === 'gradient' && design.bandReactive) {
@@ -1121,9 +1122,7 @@ class MusicSyncEngine {
             }
           } else if (design.kind === 'gradient') {
             const isRotationBeat = tempo.pulse && (this.nextBeatIndex - 1) % design.rotationEveryBeats === 0
-            if (design.rotationMode === 'beat' && isRotationBeat && tempo.confidence >= design.rotationMinConfidence) {
-              this.gradientRotationStep.set(design.id, (this.gradientRotationStep.get(design.id) ?? 0) + 1)
-            }
+            this.stepGradientRotation(design, now, isRotationBeat && tempo.confidence >= design.rotationMinConfidence)
             const previewColor = rgbToObj(averageRgb(this.liveGradientColors(design, now).map((c) => [c.r, c.g, c.b])))
             this.resolvedBandColors.set(`${design.id}:level`, previewColor)
             if (!gradientUsesMusic(design)) {
@@ -1138,7 +1137,7 @@ class MusicSyncEngine {
             const live = this.liveWave(design, now)
             const colors = this.resolveColorSourceList(design.colorSource, `${design.id}:color`)
             if (waveUsesBand(design)) this.resolvedBandColors.set(`${design.id}:${design.band.id}`, colors[0])
-            if (design.source === 'pulse' || isWaveFieldModulated(design, 'wave:source')) {
+            if (design.source === 'pulse' || isKindFieldModulated(design, 'wave:source')) {
               this.resolvedBandColors.set(`${design.id}:level`, colors[0])
               const signal = this.sampleLiveWave(live, now)
               bandEnvelopeUpdates.push({ designId: design.id, bandId: 'level', label: design.name, pure: signal, modified: signal })
@@ -1455,16 +1454,28 @@ class MusicSyncEngine {
     }
   }
 
-  private liveGradientColors(design: GradientLightDesign, now: number): RgbColor[] {
+  private liveGradient(design: GradientLightDesign, now: number): GradientLightDesign {
+    const offsets = resolveModulatorOffsets(design.kindModulators, now, this.getCurrentBeatSync())
+    return applyModulatableFields(GRADIENT_MODULATABLE_FIELDS, design, offsets, resolveModulatorKinds(design.kindModulators))
+  }
+
+  private stepGradientRotation(design: GradientLightDesign, now: number, onBeat: boolean) {
+    const live = this.liveGradient(design, now)
+    const previous = this.gradientRotation.get(design.id) ?? { step: 0, at: now }
+    const moved = live.rotationMode === 'timer' ? (now - previous.at) / live.rotationEveryMs : live.rotationMode === 'beat' && onBeat ? 1 : 0
+    const signed = live.rotationDirection === 'backward' ? -moved : moved
+    this.gradientRotation.set(design.id, { step: (previous.step + signed) % live.colors.length, at: now })
+  }
+
+  private liveGradientColors(source: GradientLightDesign, now: number): RgbColor[] {
+    const design = this.liveGradient(source, now)
     const inOrder = <T>(items: T[]): T[] => (design.reversed ? [...items].reverse() : items)
     const base = inOrder(design.colors)
     const n = base.length
     let rotated = base
     if (design.rotationMode !== 'off' && n > 1) {
-      const rawStep =
-        design.rotationMode === 'timer' ? Math.floor(now / design.rotationEveryMs) : (this.gradientRotationStep.get(design.id) ?? 0)
-      const signedStep = design.rotationDirection === 'backward' ? -rawStep : rawStep
-      const offset = ((signedStep % n) + n) % n
+      const step = Math.floor(this.gradientRotation.get(design.id)?.step ?? 0)
+      const offset = ((step % n) + n) % n
       rotated = [...base.slice(offset), ...base.slice(0, offset)]
     }
     if (!design.bandReactive) return rotated

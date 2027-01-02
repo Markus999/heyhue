@@ -23,10 +23,11 @@ import {
   formatBeatInterval,
   type BeatInterval,
   MODULATOR_SHAPE_LABELS,
-  isWaveFieldModulated,
+  isKindFieldModulated,
   waveFieldRequires,
+  GRADIENT_MODULATABLE_FIELDS,
+  gradientFieldRequires,
   waveUsesBand,
-  type WaveLightDesign,
   type BandSource,
   type ChannelMapping,
   type ColorSource,
@@ -37,6 +38,7 @@ import {
   type LightDesign,
   type LightDesignKind,
   type ModulationKind,
+  type ModulatableField,
   type Modulator,
   type ModulatorShape,
   type Playlist,
@@ -1134,6 +1136,8 @@ function DesignEditor({
     onChange({ ...design, style, colors, bands: design.bandReactive ? syncGradientBands(design.bands, colors.length) : design.bands })
   }
 
+  const orientationModulated = design.kind === 'gradient' && isKindFieldModulated(design, 'gradient:orientation')
+  const directionModulated = design.kind === 'gradient' && isKindFieldModulated(design, 'gradient:direction')
   const orientationMatters = design.kind === 'gradient' && (design.colors.length > 2 || design.rotationMode === 'off' || design.bandReactive)
   const orderedChannelTargets = useMemo(() => {
     const claimedHere: ChannelLightTarget[] = []
@@ -1435,8 +1439,8 @@ function DesignEditor({
                     options={GRADIENT_ORIENTATIONS}
                     value={design.reversed ? 'reversed' : 'normal'}
                     onChange={(orientation) => onChange({ ...design, reversed: orientation === 'reversed' })}
-                    formatOption={(orientation) => (orientation === 'reversed' ? 'Reversed' : 'Normal')}
-                    disabled={!orientationMatters}
+                    formatOption={(orientation) => (orientationModulated ? 'Modulated' : orientation === 'reversed' ? 'Reversed' : 'Normal')}
+                    disabled={!orientationMatters || orientationModulated}
                   />
                 </label>
                 <label className="field-hint knob-field-hint">
@@ -1459,8 +1463,8 @@ function DesignEditor({
                     options={GRADIENT_ROTATION_DIRECTIONS}
                     value={design.rotationDirection}
                     onChange={(rotationDirection) => onChange({ ...design, rotationDirection })}
-                    formatOption={(dir) => GRADIENT_ROTATION_DIRECTION_LABELS[dir]}
-                    disabled={design.rotationMode === 'off'}
+                    formatOption={(dir) => (directionModulated ? 'Modulated' : GRADIENT_ROTATION_DIRECTION_LABELS[dir])}
+                    disabled={design.rotationMode === 'off' || directionModulated}
                   />
                 </label>
                 <label className="field-hint knob-field-hint" title="How often Rotation moves the colors when it is set to Timer">
@@ -1521,6 +1525,13 @@ function DesignEditor({
                 />
               </div>
             </fieldset>
+            <div className="band-box-modulators">
+              <ModulatorsBox
+                modulators={design.kindModulators}
+                onChange={(next) => onChange({ ...design, kindModulators: next })}
+                targetOptions={kindTargetOptions(GRADIENT_MODULATABLE_FIELDS, (target) => gradientFieldRequires(target, design))}
+              />
+            </div>
             {design.bandReactive &&
               design.bands.map((band, i) => {
                 const title = gradientDriverLabel(i)
@@ -1790,7 +1801,7 @@ function DesignEditor({
         )
         const renderWaveChoice = (target: string) => {
           const f = WAVE_MODULATABLE_FIELDS.find((field) => field.target === target)!
-          const modulated = isWaveFieldModulated(design, target)
+          const modulated = isKindFieldModulated(design, target)
           return (
             <label className="field-hint knob-field-hint" title={modulated ? `A modulator is switching this. ${f.title}` : f.title}>
               {f.label}
@@ -1812,7 +1823,7 @@ function DesignEditor({
         const dutyCycleField = WAVE_MODULATABLE_FIELDS.find((f) => f.target === 'wave:dutyCycle')!
         const decayField = WAVE_MODULATABLE_FIELDS.find((f) => f.target === 'wave:decay')!
         const resolutionField = WAVE_MODULATABLE_FIELDS.find((f) => f.target === 'wave:gridSteps')!
-        const canBeRadial = design.waveForm === 'radial' || isWaveFieldModulated(design, 'wave:waveForm')
+        const canBeRadial = design.waveForm === 'radial' || isKindFieldModulated(design, 'wave:waveForm')
         return (
           <fieldset className="field">
             <legend>Wave</legend>
@@ -1896,7 +1907,7 @@ function DesignEditor({
                 <ModulatorsBox
                   modulators={design.kindModulators}
                   onChange={(next) => onChange({ ...design, kindModulators: next })}
-                  targetOptions={waveModulatorTargetOptions(design)}
+                  targetOptions={kindTargetOptions(WAVE_MODULATABLE_FIELDS, (target) => waveFieldRequires(target, design))}
                 />
               </div>
             </div>
@@ -2256,9 +2267,9 @@ function bandModulatorTargetOptions(band: FrequencyBand): { value: string; label
 const WAVE_SMOOTHING_TITLE =
   'Turning Angle, Speed, Depth, Wave width or Echo decay (or picking a new origin) glides to the new value over roughly this long instead of jumping. Softens modulators on those too. Rate and Resolution always change instantly.'
 
-function waveModulatorTargetOptions(design: WaveLightDesign) {
-  return WAVE_MODULATABLE_FIELDS.map((f) => {
-    const requires = waveFieldRequires(f.target, design)
+function kindTargetOptions<T>(fields: ModulatableField<T>[], requiresOf: (target: string) => string | null) {
+  return fields.map((f) => {
+    const requires = requiresOf(f.target)
     return { value: f.target, label: requires ? `${f.label} (${requires})` : f.label, modulationKinds: f.modulationKinds, optionLabels: f.optionLabels }
   })
 }
