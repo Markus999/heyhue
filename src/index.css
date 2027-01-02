@@ -4938,7 +4938,7 @@ fieldset.field legend {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  flex: 0 1 480px;
+  flex: 1 1 400px;
   max-width: 480px;
   min-width: 0;
 }
