@@ -1513,9 +1513,16 @@ li:last-child {
   width: 420px;
 }
 
-.gradient-driver-box {
+.field.gradient-driver-box {
+  display: flex;
   width: 170px;
   align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+}
+
+.gradient-driver-box > :not(legend) {
+  margin: 0;
 }
 
 .gradient-driver-box .design-editor-color-col {
