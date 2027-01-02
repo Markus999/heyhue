@@ -127,6 +127,7 @@ export interface BandEnvelopeUpdate {
   label: string
   pure: number
   modified: number
+  color?: RgbColor
 }
 
 export interface TempoUpdate {
@@ -1032,7 +1033,7 @@ class MusicSyncEngine {
             const measured = this.stepBand(design.id, band, { sensitivity: 1, softness: 0 }, spectrum, now, elapsedMs)
             const level = applySharpness(measured.envelope, measured.band.sharpness)
             this.gradientBandLevels.set(`${design.id}:${band.id}`, level)
-            bandEnvelopeUpdates.push({ designId: design.id, bandId: band.id, label: gradientDriverLabel(index), pure: measured.raw, modified: level })
+            bandEnvelopeUpdates.push({ designId: design.id, bandId: band.id, label: gradientDriverLabel(index), pure: measured.raw, modified: level, color: design.colors[index] })
           }
         }
         if (design.kind !== 'audio') continue
@@ -1224,7 +1225,7 @@ class MusicSyncEngine {
         if (dueForNetworkBroadcast) {
           this.lastMusicBackgroundBroadcastAt = now
           const bands = bandEnvelopeUpdates.map((b) => {
-            const color = this.getResolvedBandColor(b.designId, b.bandId) ?? { r: 160, g: 160, b: 160 }
+            const color = b.color ?? this.getResolvedBandColor(b.designId, b.bandId) ?? { r: 160, g: 160, b: 160 }
             return { ...color, modified: Math.max(0, Math.min(1, b.modified)) }
           })
           musicBackgroundForBroadcast = {

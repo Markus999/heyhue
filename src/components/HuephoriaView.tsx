@@ -174,6 +174,13 @@ function withClaimedChannels(design: LightDesign, channelIds: number[], channelT
   }
 }
 
+function listeningBands(design: LightDesign): (FrequencyBand & { color?: RgbColor })[] {
+  if (design.kind === 'audio') return design.bands
+  if (design.kind === 'wave') return waveUsesBand(design) ? [design.band] : []
+  if (design.kind !== 'gradient' || !design.bandReactive) return []
+  return design.bands.flatMap((band, i) => (band.driver === 'music' ? [{ ...band, label: gradientDriverLabel(i), color: design.colors[i] }] : []))
+}
+
 const KIND_LABELS: Record<LightDesignKind, string> = {
   audio: 'Audio-reactive',
   static: 'Fixed color',
@@ -486,20 +493,10 @@ export function HuephoriaView({
       const ctx = canvas?.getContext('2d')
       if (!canvas || !ctx) return
       drawFrequencyBars(ctx, data, nyquist, canvas.width, canvas.height)
-      const listeningDesigns = designs
+      const overlayBands = designs
         .filter((d) => activeDesignIdSet.has(d.id))
-        .flatMap((d) => (d.kind === 'audio' ? [{ id: d.id, bands: d.bands }] : d.kind === 'wave' && waveUsesBand(d) ? [{ id: d.id, bands: [d.band] }] : []))
-      const overlayBands = listeningDesigns.flatMap((d) =>
-        d.bands.map((b) => ({ id: `${d.id}:${b.id}`, label: b.label, freqLo: b.freqLo, freqHi: b.freqHi, shape: b.shape })),
-      )
-      const colors = new Map<string, { r: number; g: number; b: number }>(
-        listeningDesigns.flatMap((d) =>
-          d.bands.map((b): [string, { r: number; g: number; b: number }] => [
-            `${d.id}:${b.id}`,
-            musicSyncEngine.getResolvedBandColor(d.id, b.id) ?? (b.colorSource.kind === 'fixed' ? b.colorSource.color : { r: 255, g: 255, b: 255 }),
-          ]),
-        ),
-      )
+        .flatMap((d) => listeningBands(d).map((band) => ({ ...band, id: `${d.id}:${band.id}`, color: band.color ?? musicSyncEngine.getResolvedBandColor(d.id, band.id) })))
+      const colors = new Map(overlayBands.map((b) => [b.id, b.color ?? (b.colorSource.kind === 'fixed' ? b.colorSource.color : { r: 255, g: 255, b: 255 })]))
       drawBandOverlay(ctx, overlayBands, colors, canvas.width, canvas.height)
     })
   }, [designs, activeDesignIdSet])
@@ -820,8 +817,8 @@ export function HuephoriaView({
               <div className="light-designer-viz-col meter">
                 <div className="band-envelope-meters">
                   {bandEnvelopes.map((b) => {
-                    const color = musicSyncEngine.getResolvedBandColor(b.designId, b.bandId) ?? { r: 160, g: 160, b: 160 }
-                    const isAudioBand = designs.some((d) => d.id === b.designId && (d.kind === 'audio' || (d.kind === 'wave' && b.bandId === d.band.id)))
+                    const color = b.color ?? musicSyncEngine.getResolvedBandColor(b.designId, b.bandId) ?? { r: 160, g: 160, b: 160 }
+                    const isAudioBand = designs.some((d) => d.id === b.designId && listeningBands(d).some((band) => band.id === b.bandId))
                     const rackFilterActive = editingDesignId !== null
                     const belongsToSelectedRack = b.designId === editingDesignId
                     return (
