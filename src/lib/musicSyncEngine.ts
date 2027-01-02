@@ -285,6 +285,7 @@ class MusicSyncEngine {
   private resolvedBandColors = new Map<string, { r: number; g: number; b: number }>()
   private colorRefreshGeneration = 0
   private gradientTargets = new Map<string, number>()
+  private gradientTargetsConfigId: string | null = null
   private driveLights = false
   private streamGeneration: string | null = null
   private editorPreviewMode = false
@@ -766,6 +767,7 @@ class MusicSyncEngine {
   setGradientTargets(configId: string, targets: Map<string, number>) {
     if (this.configId !== configId) return
     this.gradientTargets = targets
+    this.gradientTargetsConfigId = configId
     let pruned = false
     for (const lightId of this.gradientPushDebug.keys()) {
       if (!targets.has(lightId)) {
@@ -1373,9 +1375,17 @@ class MusicSyncEngine {
     }
     for (const design of activeDesigns) {
       if (design.kind !== 'gradient') continue
-      for (const channelId of design.channelIds) result.add(channelId)
+      for (const channelId of this.gradientReadyChannelIds(design)) result.add(channelId)
     }
     return result
+  }
+
+  private gradientReadyChannelIds(design: GradientLightDesign): number[] {
+    if (this.gradientTargetsConfigId !== this.configId) return design.channelIds
+    return design.channelIds.filter((channelId) => {
+      const lightId = this.channels.find((c) => c.channelId === channelId)?.lightId
+      return Boolean(lightId && this.gradientTargets.has(lightId))
+    })
   }
 
   private canPushGradients(): boolean {
@@ -1505,7 +1515,7 @@ class MusicSyncEngine {
         return { color: { xy: { x, y } } }
       })
 
-      for (const channelId of design.channelIds) {
+      for (const channelId of this.gradientReadyChannelIds(design)) {
         const lightId = this.channels.find((c) => c.channelId === channelId)?.lightId
         if (!lightId) continue
         this.enqueueGradientSend(lightId, points, GRADIENT_STYLES[design.style].apiMode)

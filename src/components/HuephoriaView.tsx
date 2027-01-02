@@ -272,7 +272,7 @@ export function HuephoriaView({
 
   const { data: placementData } = useBridgeResource(source, fetchLightPlacementData)
   const { data: scenes } = useBridgeResource(source, getBridgeScenes)
-  const [gradientCapableLights, setGradientCapableLights] = useState<Map<string, number>>(new Map())
+  const [gradientCapableLights, setGradientCapableLights] = useState<Map<string, number> | null>(null)
   useEffect(() => {
     let cancelled = false
     void fetchGradientCapableLights(source).then((m) => {
@@ -578,16 +578,16 @@ export function HuephoriaView({
       if (!lightId) continue
       if ((channelCountByLightId.get(lightId) ?? 0) > 1) continue
       if (!restGradientLightIds.has(lightId)) continue
-      const capable = gradientCapableLights.get(lightId)
+      const capable = gradientCapableLights?.get(lightId)
       if (capable) result.set(lightId, capable)
     }
     return result
   }, [config, channelTargets, gradientCapableLights])
   const restGradientLightIdSet = useMemo(() => new Set(areaGradientLights.keys()), [areaGradientLights])
   useEffect(() => {
-    if (!config) return
+    if (!config || !placementData || !gradientCapableLights) return
     musicSyncEngine.setGradientTargets(config.id, areaGradientLights)
-  }, [config, areaGradientLights])
+  }, [config, areaGradientLights, placementData, gradientCapableLights])
 
   if (noAreaYet) {
     return (
@@ -610,7 +610,8 @@ export function HuephoriaView({
   const editingDesign = designs.find((d) => d.id === editingDesignId) ?? null
 
   const addDesign = (kind: LightDesignKind) => {
-    const claim = unclaimedChannelIds(designs, channelTargets.map((c) => c.channelId))
+    const eligible = kind === 'gradient' ? channelTargets.filter((c) => c.lightId && restGradientLightIdSet.has(c.lightId)) : channelTargets
+    const claim = unclaimedChannelIds(designs, eligible.map((c) => c.channelId))
     const base = createEmptyDesign(kind, `Design ${designs.length + 1}`)
     const design = withClaimedChannels(base, claim, channelTargets)
     updateDesigns([...designs, design])
@@ -1356,7 +1357,7 @@ function DesignEditor({
                           : gradientIneligible
                             ? 'Not marked "Via REST gradient" for this light yet -- set that on the Entertainment tab\'s own per-light segmentation radio first.'
                             : staleGradientClaim
-                              ? 'This light is no longer marked "Via REST gradient" on the Entertainment tab -- claimed here from before that was required, or the radio was changed back since. Still works, but worth fixing there for consistency.'
+                              ? 'This light is not set to "Via REST gradient" on the Entertainment tab, so it only shows the average color. Switch it off here, or change it there if it supports gradients.'
                               : undefined
                       }
                     >
