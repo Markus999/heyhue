@@ -85,7 +85,7 @@ import { type RgbColor } from './ColorModePicker'
 import { Knob } from './Knob'
 import { PowerSwitch } from './PowerSwitch'
 import { GradientWheelPicker } from './GradientWheelPicker'
-import { GRADIENT_STYLES, type GradientStyle } from '../lib/gradientStyles'
+import { gradientCss, GRADIENT_STYLES, type GradientStyle } from '../lib/gradientStyles'
 
 const GRADIENT_STYLE_KEYS = Object.keys(GRADIENT_STYLES) as GradientStyle[]
 
@@ -521,7 +521,8 @@ export function HuephoriaView({
           r: u.r,
           g: u.g,
           b: u.b,
-          brightness: Math.max(u.r, u.g, u.b) / 255,
+          brightness: Math.max(...(u.gradient?.colors ?? [u]).flatMap((c) => [c.r, c.g, c.b])) / 255,
+          gradient: u.gradient,
         })
       }
       drawLightTerrain(ctx, points, canvas.width, canvas.height, terrainSettings, terrainRoomAspect)
@@ -800,7 +801,11 @@ export function HuephoriaView({
                         <div key={c.channelId} className="entertainment-debug-swatch-row">
                           <span
                             className="entertainment-debug-swatch"
-                            style={{ backgroundColor: preview ? `rgb(${preview.r}, ${preview.g}, ${preview.b})` : '#000' }}
+                            style={{
+                              background: preview
+                                ? gradientCss((preview.gradient?.colors ?? [preview]).map((rgb) => rgbToCss([rgb.r, rgb.g, rgb.b])), preview.gradient?.smooth ?? true)
+                                : '#000',
+                            }}
                           />
                           {channelDisplayName(c, lightNameById)}
                         </div>

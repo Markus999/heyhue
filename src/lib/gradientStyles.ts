@@ -1,3 +1,5 @@
+import type { RgbColor } from './sceneEffects'
+
 export const GRADIENT_STYLES = {
   linear: { label: 'Linear', apiMode: 'interpolated_palette', minColors: 3, maxColors: 3 },
   mirrored: { label: 'Mirrored', apiMode: 'interpolated_palette_mirrored', minColors: 3, maxColors: 3 },
@@ -7,6 +9,26 @@ export const GRADIENT_STYLES = {
 } as const
 
 export type GradientStyle = keyof typeof GRADIENT_STYLES
+
+export interface GradientPreview {
+  colors: RgbColor[]
+  smooth: boolean
+}
+
+export function isSmoothStyle(style: GradientStyle): boolean {
+  return style !== 'segmented' && style !== 'random'
+}
+
+export function gradientCss(colors: string[], smooth: boolean): string {
+  if (colors.length === 0) return 'transparent'
+  if (colors.length === 1) return colors[0]
+  if (smooth) return `linear-gradient(to right, ${colors.join(', ')})`
+  const stops = colors.flatMap((color, i) => [
+    `${color} ${(i / colors.length) * 100}%`,
+    `${color} ${((i + 1) / colors.length) * 100}%`,
+  ])
+  return `linear-gradient(to right, ${stops.join(', ')})`
+}
 
 export function styleForApiMode(apiMode: string, pointCount: number): GradientStyle {
   if (apiMode === 'interpolated_palette_mirrored') return 'mirrored'

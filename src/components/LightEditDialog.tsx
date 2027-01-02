@@ -3,7 +3,7 @@ import { DEFAULT_CT_MAX, DEFAULT_CT_MIN, WHEEL_RADIUS as RADIUS, ctGradientCss, 
 import { hueSatToRgb, mirekToRgb, rgbToCss, rgbToHueSat, rgbToXy, xyToRgb } from '../lib/sceneColor'
 import { isOutsideDialogClick } from '../lib/dialogOutsideClick'
 import type { GradientInfo, GradientPoint } from '../hooks/useLightExtras'
-import { compensateRandomPixelatedOrder, GRADIENT_STYLES, styleForApiMode, type GradientStyle } from '../lib/gradientStyles'
+import { compensateRandomPixelatedOrder, GRADIENT_STYLES, gradientCss, styleForApiMode, type GradientStyle } from '../lib/gradientStyles'
 import { LightConfigFields } from './LightConfigFields'
 
 interface LightEditDialogProps {
@@ -62,16 +62,8 @@ function defaultMode(
 }
 
 function gradientPreviewCss(points: { hue: number; sat: number }[], reversed: boolean, smooth: boolean): string {
-  if (points.length === 0) return 'transparent'
   const ordered = reversed ? [...points].reverse() : points
-  const colors = ordered.map((p) => rgbToCss(hueSatToRgb(p.hue, p.sat)))
-  if (colors.length === 1) return colors[0]
-  if (smooth) return `linear-gradient(to right, ${colors.join(', ')})`
-  const stops = colors.flatMap((color, i) => [
-    `${color} ${(i / colors.length) * 100}%`,
-    `${color} ${((i + 1) / colors.length) * 100}%`,
-  ])
-  return `linear-gradient(to right, ${stops.join(', ')})`
+  return gradientCss(ordered.map((p) => rgbToCss(hueSatToRgb(p.hue, p.sat))), smooth)
 }
 
 function pointToHueSat(point: GradientPoint): { hue: number; sat: number } {

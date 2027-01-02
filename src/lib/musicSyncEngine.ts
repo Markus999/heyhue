@@ -41,7 +41,7 @@ import {
 } from './audioReactive'
 import { getBridgeScenes, setLightGradient, type BridgeSource } from './bridgeSource'
 import { bumpReleaseEpoch } from './releaseLights'
-import { compensateRandomPixelatedOrder, GRADIENT_STYLES } from './gradientStyles'
+import { compensateRandomPixelatedOrder, GRADIENT_STYLES, isSmoothStyle, type GradientPreview } from './gradientStyles'
 import { captureTabAudio, createSilentCapture, type AudioCapture } from './musicCapture'
 import {
   averageRgb,
@@ -119,6 +119,7 @@ export interface ChannelPreviewUpdate {
   r: number
   g: number
   b: number
+  gradient?: GradientPreview
 }
 
 export interface BandEnvelopeUpdate {
@@ -1126,13 +1127,16 @@ class MusicSyncEngine {
           } else if (design.kind === 'gradient') {
             const isRotationBeat = tempo.pulse && (this.nextBeatIndex - 1) % design.rotationEveryBeats === 0
             this.stepGradientRotation(design, now, isRotationBeat && tempo.confidence >= design.rotationMinConfidence)
-            const previewColor = rgbToObj(averageRgb(this.liveGradientColors(design, now).map((c) => [c.r, c.g, c.b])))
+            const liveColors = this.liveGradientColors(design, now)
+            const previewColor = rgbToObj(averageRgb(liveColors.map((c) => [c.r, c.g, c.b])))
+            const gradient = { colors: liveColors, smooth: isSmoothStyle(design.style) }
+            const gradientReady = new Set(this.gradientReadyChannelIds(design))
             this.resolvedBandColors.set(`${design.id}:level`, previewColor)
             if (!gradientUsesMusic(design)) {
               bandEnvelopeUpdates.push({ designId: design.id, bandId: 'level', label: design.name, pure: 1, modified: 1 })
             }
             for (const channelId of design.channelIds) {
-              channelColorByChannelId.set(channelId, { channelId, ...previewColor })
+              channelColorByChannelId.set(channelId, { channelId, ...previewColor, gradient: gradientReady.has(channelId) ? gradient : undefined })
             }
           } else {
             const beat = this.getCurrentBeatSync()
@@ -1235,7 +1239,9 @@ class MusicSyncEngine {
           }
         }
 
-        const dtlsChannelColors = channelColors.filter((c) => !gradientDrivenChannelIds.has(c.channelId))
+        const dtlsChannelColors = channelColors
+          .filter((c) => !gradientDrivenChannelIds.has(c.channelId))
+          .map(({ channelId, r, g, b }) => ({ channelId, r, g, b }))
         if (this.releasedForGeneration !== this.streamGeneration) {
           this.releasedForGeneration = this.streamGeneration
           this.releasedChannelIds.clear()

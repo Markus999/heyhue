@@ -1,3 +1,6 @@
+import type { GradientPreview } from './gradientStyles'
+import { lerpColor, type RgbColor } from './sceneEffects'
+
 export interface TerrainPoint {
   x: number
   z: number
@@ -5,6 +8,7 @@ export interface TerrainPoint {
   g: number
   b: number
   brightness: number
+  gradient?: GradientPreview
 }
 
 export const FLOOR = { r: 14, g: 18, b: 32 }
@@ -49,6 +53,16 @@ export function clampToGridExtent(v: number): number {
   return Math.max(-TERRAIN_GRID_EXTENT, Math.min(TERRAIN_GRID_EXTENT, v))
 }
 
+const GRADIENT_HALF_LENGTH = 0.5
+
+function gradientColorAt({ colors, smooth }: GradientPreview, along: number): RgbColor {
+  const t = Math.max(0, Math.min(1, along))
+  if (!smooth) return colors[Math.min(colors.length - 1, Math.floor(t * colors.length))]
+  const at = t * (colors.length - 1)
+  const i = Math.min(Math.max(0, colors.length - 2), Math.floor(at))
+  return lerpColor(colors[i], colors[i + 1] ?? colors[i], at - i)
+}
+
 export function drawLightTerrain(
   ctx: CanvasRenderingContext2D,
   points: TerrainPoint[],
@@ -83,16 +97,18 @@ export function drawLightTerrain(
       let gSum = 0
       let bSum = 0
       for (const p of points) {
-        const dx = gx - p.x
+        const along = gx - p.x
+        const dx = p.gradient ? Math.max(0, Math.abs(along) - GRADIENT_HALF_LENGTH) : along
         const dz = gz - p.z
         const w = Math.exp(-(dx * dx + dz * dz) / (2 * sigma * sigma))
+        const color = p.gradient ? gradientColorAt(p.gradient, 0.5 + along / (2 * GRADIENT_HALF_LENGTH)) : p
         const bump = p.brightness * w
         hMax = Math.max(hMax, bump)
         hSum += bump
         wSum += w
-        rSum += p.r * w
-        gSum += p.g * w
-        bSum += p.b * w
+        rSum += color.r * w
+        gSum += color.g * w
+        bSum += color.b * w
       }
       const h = lerp(Math.min(1.2, hMax), Math.min(1.2, hSum), peakBlend)
       const t = Math.max(0, Math.min(1, h))
